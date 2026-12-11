@@ -8,6 +8,19 @@ on:
       - 'release/**'
     tags:
       - '*'
+  # Started by release.yaml on a tag it created; builds, packages and
+  # publishes (not as a draft) the release for that tag.
+  workflow_dispatch:
+    inputs:
+      title:
+        description: Release title (blank = "<plugin name> <tag>")
+        required: false
+        type: string
+      prerelease:
+        description: Mark the release as a pre-release (in addition to -beta / -rc tags)
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: write
 jobs:
@@ -107,10 +120,10 @@ jobs:
         id: create_release
         uses: softprops/action-gh-release@9d7c94cfd0a1f3ed45544c887983e9fa900f0564
         with:
-          draft: true
-          prerelease: ${{ fromJSON(steps.check.outputs.prerelease) }}
+          draft: ${{ github.event_name != 'workflow_dispatch' }}
+          prerelease: ${{ fromJSON(steps.check.outputs.prerelease) || inputs.prerelease == true }}
           tag_name: ${{ steps.check.outputs.version }}
-          name: ${{ needs.build-project.outputs.pluginName }} ${{ steps.check.outputs.version }}
+          name: ${{ inputs.title || format('{0} {1}', needs.build-project.outputs.pluginName, steps.check.outputs.version) }}
           body_path: ${{ github.workspace }}/CHECKSUMS.txt
           files: |
             ${{ github.workspace }}/*.exe

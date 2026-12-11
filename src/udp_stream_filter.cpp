@@ -1,6 +1,7 @@
 // udp_stream_filter.cpp -- OBS module entry points and the filter's own
 // lifecycle/settings callbacks.
 #include "udp_stream_filter.h"
+#include "weapon_hud_filter.h"
 
 #include <algorithm>
 
@@ -53,7 +54,7 @@ void draw_crop_overlay(float x, float y, float w, float h, float src_w, float sr
 static const char *udp_stream_get_name(void *unused)
 {
 	UNUSED_PARAMETER(unused);
-	return "UDP Stream (Colour)";
+	return "Colour UDP";
 }
 
 static void udp_stream_video_render(void *data, gs_effect_t *effect)
@@ -273,6 +274,7 @@ bool obs_module_load(void)
 	udp_stream_filter_info.video_render = udp_stream_video_render;
 
 	obs_register_source(&udp_stream_filter_info);
+	weapon_hud_register();
 	return true;
 }
 

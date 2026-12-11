@@ -130,6 +130,10 @@ struct udp_stream_filter {
 	uint32_t last_jpeg_size{0};
 	uint16_t last_chunk_count{0};
 	uint64_t send_errors{0};
+
+	// Prefix for this instance's status log lines. The Weapon HUD filter
+	// sets "weapon-hud:ocr" / "weapon-hud:roi" so streams can be told apart.
+	std::string log_tag{"xudp"};
 };
 
 // --- udp_stream_net.cpp ---

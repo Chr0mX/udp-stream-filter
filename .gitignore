@@ -6,6 +6,7 @@
 !/build-aux
 !/cmake
 !/data
+!/examples
 !/src
 !/tests/
 !/tests/**

@@ -207,10 +207,11 @@ void encode_thread_func(udp_stream_filter *f)
 				last_chunks = f->last_chunk_count;
 			}
 			blog(LOG_INFO,
-			     "[xudp] status: %.1f fps, %.1f kbps, dropped=%llu, send_errors=%llu, "
+			     "[%s] status: %.1f fps, %.1f kbps, dropped=%llu, send_errors=%llu, "
 			     "last_jpeg=%u bytes (%u chunks)",
-			     f->measured_fps.load(), f->measured_kbps.load(), (unsigned long long)dropped,
-			     (unsigned long long)send_errors, last_jpeg, (unsigned)last_chunks);
+			     f->log_tag.c_str(), f->measured_fps.load(), f->measured_kbps.load(),
+			     (unsigned long long)dropped, (unsigned long long)send_errors, last_jpeg,
+			     (unsigned)last_chunks);
 		}
 	}
 }

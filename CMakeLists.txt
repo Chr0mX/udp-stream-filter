@@ -73,6 +73,8 @@ target_sources(
     src/weapon_hud_filter.cpp
     src/weapon_hud_filter.h
     src/weapon_hud_util.h
+    src/weapon_detect.h
+    src/aim_lead.h
     src/udp_stream_filter.h
     src/udp_stream_util.h
 )
@@ -89,4 +91,7 @@ if(ENABLE_UDP_STREAM_TESTS)
   add_executable(weapon_hud_tests tests/test_weapon_hud_util.cpp)
   target_include_directories(weapon_hud_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
   add_test(NAME weapon_hud_tests COMMAND weapon_hud_tests)
+  add_executable(weapon_detect_tests tests/test_weapon_detect.cpp)
+  target_include_directories(weapon_detect_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  add_test(NAME weapon_detect_tests COMMAND weapon_detect_tests)
 endif()

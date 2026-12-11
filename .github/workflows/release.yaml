@@ -16,6 +16,11 @@ on:
         description: 'Release title (blank = "<plugin name> <tag>")'
         required: false
         type: string
+      prerelease:
+        description: Mark the release as a pre-release
+        required: true
+        default: true
+        type: boolean
 permissions:
   contents: write
   actions: write
@@ -60,5 +65,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
           TITLE: ${{ inputs.title }}
+          PRERELEASE: ${{ inputs.prerelease }}
         run: |
-          gh workflow run push.yaml --repo "${GITHUB_REPOSITORY}" --ref "${TAG}" -f title="${TITLE}"
+          gh workflow run push.yaml --repo "${GITHUB_REPOSITORY}" --ref "${TAG}" -f title="${TITLE}" -f prerelease="${PRERELEASE}"

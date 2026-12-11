@@ -32,9 +32,9 @@
 #ifndef PluginName
   #define PluginName "Colour"     ; must exactly match buildspec.json "name"
 #endif
-#define PluginDisplayName "Colour OCR v1"
+#define PluginDisplayName "Colour OCR"
 #ifndef PluginVersion
-  #define PluginVersion "1.2.0"              ; must match buildspec.json "version"
+  #define PluginVersion "1.3.0"              ; must match buildspec.json "version"
 #endif
 #ifndef RundirConfig
   ; Matches the CMake preset's build configuration for a normal (non-tag)
@@ -72,7 +72,7 @@ ArchitecturesInstallIn64BitMode=x64
 Compression=lzma2
 SolidCompression=yes
 OutputDir=installer_output
-OutputBaseFilename=Colour-OCR-v1-installer
+OutputBaseFilename=Colour-OCR-installer
 UninstallDisplayName={#PluginDisplayName}
 WizardStyle=modern
 

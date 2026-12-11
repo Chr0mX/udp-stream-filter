@@ -18,6 +18,7 @@
 !CMakePresets.json
 !LICENSE
 !README.md
+!CHANGELOG.md
 !vcpkg.json
 !installer.iss
 

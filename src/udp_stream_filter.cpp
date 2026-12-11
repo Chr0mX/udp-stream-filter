@@ -54,7 +54,7 @@ void draw_crop_overlay(float x, float y, float w, float h, float src_w, float sr
 static const char *udp_stream_get_name(void *unused)
 {
 	UNUSED_PARAMETER(unused);
-	return "UDP Stream (Colour)";
+	return "Colour UDP";
 }
 
 static void udp_stream_video_render(void *data, gs_effect_t *effect)

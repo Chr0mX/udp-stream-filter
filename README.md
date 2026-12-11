@@ -4,7 +4,7 @@ OBS Studio filter that captures a (optionally cropped / downscaled) region of a
 source, JPEG-encodes it on a background thread, and sends it over UDP using a
 chunked wire protocol compatible with Axiom’s `udp_receiver.py`.
 
-Filter name in OBS: **UDP Stream (Colour)**
+Filters in OBS: **Colour UDP** (320/640 crops) and **Colour OCR** (OCR crop, optional game ROI, weapon detector)
 
 ## Features
 
@@ -31,7 +31,7 @@ Filter name in OBS: **UDP Stream (Colour)**
    old `bin\64bit` layout is flagged Legacy by newer OBS versions. The
    installer also removes files from older layouts.)
 3. Restart OBS Studio.
-4. On a source: **Filters → + → UDP Stream (Colour)**.
+4. On a source: **Filters → + → Colour UDP**.
 
 Portable OBS installs ignore ProgramData; copy the same `Colour` folder to
 `<obs root>\plugins\Colour\` (containing `Colour.dll` and `data\`).
@@ -86,10 +86,10 @@ g++ -std=c++17 -o udp_stream_tests tests/test_udp_stream_util.cpp
 archives, and installer. Release tags of the form `1.2.3` overwrite that field
 in CI before packaging.
 
-## UDP Stream (Weapon HUD)
+## Colour OCR filter
 
-A second filter in the same plugin (**Filters → + → UDP Stream (Weapon HUD)**).
-It does not change **UDP Stream (Colour)** or its 320/640 streams; use both on
+A second filter in the same plugin (**Filters → + → Colour OCR**).
+It does not change **Colour UDP** or its 320/640 streams; use both on
 the same source if you want the aim stream and the HUD streams together.
 
 One filter sends up to two independent JPEG-over-UDP streams (same wire

@@ -59,6 +59,16 @@ jobs:
             *) ;;
           esac
 
+          # Release workflow: push.yaml dispatched on a tag it just created.
+          # Package everything and use the Release config like a tag push.
+          if [[ "${GITHUB_EVENT_NAME}" == 'workflow_dispatch' && "${GITHUB_REF_TYPE}" == 'tag' ]]; then
+            config_data=('codesign:true' 'notarize:false' 'package:true' 'config:RelWithDebInfo')
+            if [[ ${GITHUB_REF_NAME} =~ [0-9]+.[0-9]+.[0-9]+(-(rc|beta).+)? ]]; then
+              config_data[1]='notarize:true'
+              config_data[3]='config:Release'
+            fi
+          fi
+
           for config in "${config_data[@]}"; do
             IFS=':' read -r key value <<< "${config}"
             echo "${key}=${value}" >> $GITHUB_OUTPUT

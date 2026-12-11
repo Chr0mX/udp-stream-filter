@@ -70,6 +70,9 @@ target_sources(
     src/udp_stream_capture.cpp
     src/udp_stream_net.cpp
     src/udp_stream_properties.cpp
+    src/weapon_hud_filter.cpp
+    src/weapon_hud_filter.h
+    src/weapon_hud_util.h
     src/udp_stream_filter.h
     src/udp_stream_util.h
 )
@@ -83,4 +86,7 @@ if(ENABLE_UDP_STREAM_TESTS)
   add_executable(udp_stream_tests tests/test_udp_stream_util.cpp)
   target_include_directories(udp_stream_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
   add_test(NAME udp_stream_tests COMMAND udp_stream_tests)
+  add_executable(weapon_hud_tests tests/test_weapon_hud_util.cpp)
+  target_include_directories(weapon_hud_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  add_test(NAME weapon_hud_tests COMMAND weapon_hud_tests)
 endif()

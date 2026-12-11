@@ -1,6 +1,7 @@
 // udp_stream_filter.cpp -- OBS module entry points and the filter's own
 // lifecycle/settings callbacks.
 #include "udp_stream_filter.h"
+#include "weapon_hud_filter.h"
 
 #include <algorithm>
 
@@ -273,6 +274,7 @@ bool obs_module_load(void)
 	udp_stream_filter_info.video_render = udp_stream_video_render;
 
 	obs_register_source(&udp_stream_filter_info);
+	weapon_hud_register();
 	return true;
 }
 

@@ -85,3 +85,32 @@ g++ -std=c++17 -o udp_stream_tests tests/test_udp_stream_util.cpp
 `buildspec.json` `version` is the single source of truth for the plugin DLL,
 archives, and installer. Release tags of the form `1.2.3` overwrite that field
 in CI before packaging.
+
+## UDP Stream (Weapon HUD)
+
+A second filter in the same plugin (**Filters → + → UDP Stream (Weapon HUD)**).
+It does not change **UDP Stream (Colour)** or its 320/640 streams; use both on
+the same source if you want the aim stream and the HUD streams together.
+
+One filter sends up to two independent JPEG-over-UDP streams (same wire
+format as above), each with its own host, port, FPS cap and JPEG quality. The
+original video always passes through untouched.
+
+- **OCR stream** (for Axiom's V1 OCR, default port **5602**): fixed crop
+  `X1=1500, Y1=954, X2=1869, Y2=1057` (source pixels, 1080p reference), default
+  2 FPS. Invalid or inverted coordinates fall back to that default. If the
+  source is smaller than the crop, the crop is clamped/shifted to fit.
+- **ROI stream** (optional, off by default; default port **5601**, the port of
+  Axiom's HUD V2 receiver): pick a game from the dropdown, own FPS cap
+  (default 10). Native pixels only, no colour processing. A game with no ROI
+  keeps the stream off and logs a line.
+- **Game list**: built in (Apex Legends, Valorant), merged with an optional
+  *Game profiles file*, e.g. Axiom's `game.json`
+  (`{"Apex Legends": "1490,900,1870,1080", "Valorant": ""}`). A missing or
+  invalid file only logs a warning. Entries with the same name replace the
+  built-in ROI.
+- Frame rate is gated per stream inside the render callback without blocking,
+  so neither stream delays the other or OBS video.
+
+In Axiom: Capture → UDP Stream → **OCR UDP Stream** (needs *Weapon Detection*
+set to V1 OCR) with the same port.

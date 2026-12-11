@@ -134,49 +134,42 @@ plain-text UDP lines to the **Detector Listen Port** (default **5604**, enable
 it in the filter):
 
 ```
-ocr1: R-301 | 2x HCOG | Extended Mag, Stock
-ocr2: Flatline
+ocr1: R-301 Carbine | 2x HCOG Bruiser | Extended Mag, Stock
+ocr2: VK-47 Flatline
 ```
 
 Format: `ocr1:` or `ocr2:`, then `weapon | scope | attachment, attachment`.
 Scope and attachments are optional. Detection is separate from the frame loop
-(`src/weapon_detect.h`): each text is matched to the catalogue in
-`weapons.json` by exact name/alias or fuzzy match (with a confidence score).
+(`src/weapon_detect.h`): each text is matched to a catalogue by name, ignoring
+case and punctuation, or by fuzzy match with a confidence score.
 
 - Matches below **Min Match Confidence** are ignored; the last good state stays.
 - A *different* weapon must repeat **Confirmations Before Weapon Switch** times
   before the state changes, so one misread cannot flip the aim lead.
 - After **Forget State After** seconds without a usable line the state becomes
-  unknown and the aim lead falls back to the `default` values.
+  unknown and the aim lead falls back to "unknown".
 
-### Aim lead (weapons.json)
+### Aim lead inputs (weapon_profiles.json)
 
-`compute_aim_lead()` (`src/aim_lead.h`) maps the detected state to
-`lead_scale` and `offset_y`: weapon value, times the scope's `scale_mul`, plus
-each attachment's `scale_add`; offsets add up. ocr1 is wired first and ocr2
-uses the identical function. Example (`examples/weapons.json`; **the numbers
-are placeholders, replace them with your own**):
+The catalogue and the numbers come straight from **Axiom's
+`weapon_profiles.json`** (Auto Weapon Profile): point **Weapon profiles file**
+at it. See `examples/weapon_profiles.json`.
 
 ```json
 {
-  "default": { "lead_scale": 1.0, "offset_y": 0.0 },
-  "weapons": {
-    "R-301": { "aliases": "r301; r-301 carbine", "lead_scale": 1.00, "offset_y": 0.0 }
-  },
-  "scopes": {
-    "2x HCOG": { "aliases": "hcog bruiser; 2x", "scale_mul": 1.10, "offset_y_add": 1.0 }
-  },
-  "attachments": {
-    "Extended Mag": { "aliases": "ext mag", "scale_add": 0.05, "offset_y_add": 0.0 }
-  }
+  "weapons": { "Kraber": { "projectile_speed_mps": null, "gravity_mps2": null } },
+  "optics":  { "2x HCOG Bruiser": 2, "4x-8x Variable Sniper": 8 }
 }
 ```
 
-`aliases` is one string, names separated by `;`. Adding a weapon, scope or
-attachment is a data edit: no code change. Enable **Send aim lead to target
-host** to send `AIMLEAD ocr1 ...` text datagrams (on change, and once a second)
-to the shared host, port **5603** by default. The text is identical to what the
-OBS log shows.
+`compute_aim_lead()` (`src/aim_lead.h`) maps the detected state to
+`projectile_speed_mps`, `gravity_mps2` (both `null` when unknown, so Axiom keeps
+using its manual settings) and `zoom` (from the detected optic, 1 if unknown).
+ocr1 is wired first and ocr2 uses the identical function. Enable **Send aim
+lead to target host** to send `AIMLEAD ocr1 ...` text datagrams (on change, and
+once a second) to the shared host, port **5603** by default; the text is
+identical to what the OBS log shows. Attachments are detected and logged but
+`weapon_profiles.json` has no attachment data, so they do not change the lead.
 
 ### Diagnostics (OBS log)
 
@@ -184,8 +177,8 @@ Each stage logs on its own, so you can check them independently:
 
 - `[weapon-hud:ocr] status: ... fps, ... kbps` and `[weapon-hud:roi] status: ...`
   every ~5 s while streaming: per-stream FPS, bitrate, drops, errors.
-- `[weapon-hud] detected: ocr1 valid=1 weapon=R-301 (conf 1.00) scope=2x HCOG ...
-  -> lead_scale=1.100 offset_y=1.0 source=weapon:R-301` whenever the detected
+- `[weapon-hud] detected: ocr1 valid=1 weapon=R-301 Carbine (conf 1.00) scope=2x HCOG Bruiser ...
+  -> projectile_speed_mps=null gravity_mps2=null zoom=2.0 source=weapon:R-301 Carbine` whenever the detected
   state changes.
 - `[weapon-hud] diag: listener port=5604 observe=NNus | ocr1 ... | ocr2 ...`
   every 5 s: detector timing (microseconds per observation), the current

@@ -172,12 +172,7 @@ static void fill_game_list(obs_property_t *list, const std::vector<GameProfile> 
 		obs_property_list_add_string(list, g.name.c_str(), g.name.c_str());
 }
 
-// --- aim-lead table (weapons.json) ----------------------------------------
-
-static double data_double(obs_data_t *d, const char *key, double def)
-{
-	return obs_data_has_user_value(d, key) ? obs_data_get_double(d, key) : def;
-}
+// --- aim-lead table (Axiom's weapon_profiles.json) ----------------------------------------
 
 // "r301; r-301 carbine" -> {"r301", "r-301 carbine"}
 static std::vector<std::string> split_aliases(const char *text)
@@ -218,7 +213,7 @@ template<typename Fn> static void for_each_member(obs_data_t *root, const char *
 
 static AimLeadTable load_weapons_table(const std::string &path)
 {
-	AimLeadTable t; // fallback lead_scale 1.0, offset 0
+	AimLeadTable t; // fallback: speed/gravity unknown, zoom 1
 	if (path.empty())
 		return t;
 	obs_data_t *root = obs_data_create_from_json_file(path.c_str());
@@ -226,38 +221,44 @@ static AimLeadTable load_weapons_table(const std::string &path)
 		blog(LOG_WARNING, "[weapon-hud] weapons file unreadable or invalid JSON: %s", path.c_str());
 		return t;
 	}
-	if (obs_data_t *def = obs_data_get_obj(root, "default")) {
-		t.fallback.lead_scale = data_double(def, "lead_scale", 1.0);
-		t.fallback.offset_y = data_double(def, "offset_y", 0.0);
-		obs_data_release(def);
-	}
+	// weapon_profiles.json: "weapons": {name: {projectile_speed_mps, gravity_mps2}}.
+	// null / missing = unknown. Non-object members ("_readme" style notes) are skipped.
 	for_each_member(root, "weapons", [&](const std::string &name, obs_data_t *m) {
 		WeaponLeadEntry e;
 		e.id.id = name;
-		e.id.aliases = split_aliases(obs_data_get_string(m, "aliases"));
-		e.lead_scale = data_double(m, "lead_scale", 1.0);
-		e.offset_y = data_double(m, "offset_y", 0.0);
+		e.speed_known = obs_data_has_user_value(m, "projectile_speed_mps");
+		e.projectile_speed_mps = e.speed_known ? obs_data_get_double(m, "projectile_speed_mps") : 0.0;
+		e.gravity_known = obs_data_has_user_value(m, "gravity_mps2");
+		e.gravity_mps2 = e.gravity_known ? obs_data_get_double(m, "gravity_mps2") : 0.0;
 		t.weapons.push_back(e);
 	});
-	for_each_member(root, "scopes", [&](const std::string &name, obs_data_t *m) {
-		ModLeadEntry e;
-		e.id.id = name;
-		e.id.aliases = split_aliases(obs_data_get_string(m, "aliases"));
-		e.scale_mul = data_double(m, "scale_mul", 1.0);
-		e.offset_y_add = data_double(m, "offset_y_add", 0.0);
-		t.scopes.push_back(e);
-	});
+	// "optics": {name: zoom}
+	if (obs_data_t *optics = obs_data_get_obj(root, "optics")) {
+		for (obs_data_item_t *it = obs_data_first(optics); it; obs_data_item_next(&it)) {
+			const char *name = obs_data_item_get_name(it);
+			if (!name || !*name)
+				continue;
+			enum obs_data_number_type nt = obs_data_item_numtype(it);
+			if (obs_data_item_gettype(it) != OBS_DATA_NUMBER)
+				continue;
+			OpticEntry o;
+			o.id.id = name;
+			o.zoom = nt == OBS_DATA_NUM_INT ? (double)obs_data_item_get_int(it)
+							: obs_data_item_get_double(it);
+			t.optics.push_back(o);
+		}
+		obs_data_release(optics);
+	}
+	// Optional extra section (not in Axiom's file): "attachments": {name: {"aliases": "a; b"}}
 	for_each_member(root, "attachments", [&](const std::string &name, obs_data_t *m) {
-		ModLeadEntry e;
-		e.id.id = name;
-		e.id.aliases = split_aliases(obs_data_get_string(m, "aliases"));
-		e.scale_add = data_double(m, "scale_add", 0.0);
-		e.offset_y_add = data_double(m, "offset_y_add", 0.0);
+		CatalogEntry e;
+		e.id = name;
+		e.aliases = split_aliases(obs_data_get_string(m, "aliases"));
 		t.attachments.push_back(e);
 	});
 	obs_data_release(root);
-	blog(LOG_INFO, "[weapon-hud] weapons file loaded: %zu weapons, %zu scopes, %zu attachments (%s)",
-	     t.weapons.size(), t.scopes.size(), t.attachments.size(), path.c_str());
+	blog(LOG_INFO, "[weapon-hud] weapon profiles loaded: %zu weapons, %zu optics, %zu attachments (%s)",
+	     t.weapons.size(), t.optics.size(), t.attachments.size(), path.c_str());
 	return t;
 }
 
@@ -280,13 +281,18 @@ static std::string describe_slot(weapon_hud_filter *w, HudSlot slot)
 		std::lock_guard<std::mutex> lock(w->table_mtx);
 		lead = compute_aim_lead(w->table, st);
 	}
+	char speed[32] = "null", grav[32] = "null";
+	if (lead.speed_known)
+		snprintf(speed, sizeof(speed), "%.1f", lead.projectile_speed_mps);
+	if (lead.gravity_known)
+		snprintf(grav, sizeof(grav), "%.2f", lead.gravity_mps2);
 	char buf[512];
 	snprintf(buf, sizeof(buf),
 		 "%s valid=%d weapon=%s (conf %.2f) scope=%s (conf %.2f) attachments=[%s] age=%lldms -> "
-		 "lead_scale=%.3f offset_y=%.1f source=%s",
+		 "projectile_speed_mps=%s gravity_mps2=%s zoom=%.1f source=%s",
 		 slot_name(slot), st.valid ? 1 : 0, st.weapon.empty() ? "-" : st.weapon.c_str(), st.weapon_confidence,
 		 st.scope.empty() ? "-" : st.scope.c_str(), st.scope_confidence, join_list(st.attachments).c_str(),
-		 (long long)st.age_ms, lead.lead_scale, lead.offset_y, lead.source.c_str());
+		 (long long)st.age_ms, speed, grav, lead.zoom, lead.source.c_str());
 	return buf;
 }
 
@@ -324,7 +330,7 @@ static void send_lead_for_slot(weapon_hud_filter *w, HudSlot slot)
 	}
 	if (!enabled || ip.empty())
 		return;
-	// "AIMLEAD ocr1 valid=1 weapon=... -> lead_scale=... " is the same text
+	// "AIMLEAD ocr1 valid=1 weapon=... -> projectile_speed_mps=... " is the same text
 	// the log shows, so what Axiom receives is what you can verify in OBS.
 	if (!send_text_udp(ip, port, "AIMLEAD " + describe_slot(w, slot)))
 		blog(LOG_WARNING, "[weapon-hud] aim-lead send to %s:%d failed", ip.c_str(), port);
@@ -559,7 +565,7 @@ static bool whf_apply_target(obs_properties_t *p, obs_property_t *prop, void *da
 	return true;
 }
 
-// Re-reads game.json and weapons.json from disk.
+// Re-reads game.json and weapon_profiles.json from disk.
 static bool whf_reload_files(obs_properties_t *p, obs_property_t *prop, void *data)
 {
 	UNUSED_PARAMETER(p);
@@ -622,14 +628,14 @@ static obs_properties_t *whf_get_properties(void *data)
 				OBS_TEXT_INFO);
 	obs_properties_add_bool(props, "detect_enabled", "Enable detector (listen for Axiom OCR text)");
 	obs_properties_add_int(props, "detect_port", "Detector Listen Port (UDP)", 1, 65535, 1);
-	obs_properties_add_path(props, "weapons_file", "Weapons file (weapons.json)", OBS_PATH_FILE, "JSON (*.json)",
-				nullptr);
+	obs_properties_add_path(props, "weapons_file", "Weapon profiles file (weapon_profiles.json)", OBS_PATH_FILE,
+				"JSON (*.json)", nullptr);
 	obs_properties_add_int_slider(props, "detect_min_conf", "Min Match Confidence (%)", 0, 100, 1);
 	obs_properties_add_int(props, "detect_confirm", "Confirmations Before Weapon Switch", 1, 10, 1);
 	obs_properties_add_int(props, "detect_stale_s", "Forget State After (seconds)", 1, 120, 1);
 	obs_properties_add_bool(props, "lead_out_enabled", "Send aim lead to target host");
 	obs_properties_add_int(props, "lead_out_port", "Aim Lead Target Port", 1, 65535, 1);
-	obs_properties_add_button2(props, "reload_files", "Reload game.json / weapons.json", whf_reload_files, data);
+	obs_properties_add_button2(props, "reload_files", "Reload game.json / weapon profiles", whf_reload_files, data);
 
 	if (w) {
 		fill_game_list(games_list, w->games.empty() ? default_game_profiles() : w->games);

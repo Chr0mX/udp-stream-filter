@@ -1,4 +1,4 @@
-// weapon_hud_filter.cpp -- "UDP Stream (Weapon HUD)" filter. Two UDP video
+// weapon_hud_filter.cpp -- "Colour OCR" filter. Two UDP video
 // channels (OCR crop + optional game ROI) sharing one target host / quality /
 // payload size, plus a weapon detector fed by text from Axiom and the
 // aim-lead output derived from it. Reuses capture_and_queue_frame /
@@ -14,7 +14,7 @@
 static const char *whf_get_name(void *unused)
 {
 	UNUSED_PARAMETER(unused);
-	return "UDP Stream (Weapon HUD)";
+	return "Colour OCR";
 }
 
 static int64_t ms_since(const std::chrono::steady_clock::time_point &t0)

@@ -7,7 +7,7 @@
 // small, debounced state per slot. It never touches the frame loop; callers
 // feed it from a listener thread and read snapshots from anywhere.
 //
-// Adding a weapon, scope or attachment is a data change (weapons.json), not a
+// Adding a weapon, scope or attachment is a data change (weapon_profiles.json), not a
 // code change.
 
 #include <algorithm>

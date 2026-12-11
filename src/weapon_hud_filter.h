@@ -25,7 +25,7 @@ struct weapon_hud_filter {
 
 	std::chrono::steady_clock::time_point t0{std::chrono::steady_clock::now()};
 
-	// Detector + aim-lead table (weapons.json).
+	// Detector + aim-lead table (weapon_profiles.json).
 	std::string weapons_file;
 	std::mutex table_mtx; // guards `table`
 	AimLeadTable table;

@@ -284,8 +284,8 @@ static obs_properties_t *whf_get_properties(void *data)
 
 	obs_properties_add_text(props, "roi_header", "Optional game ROI stream (Axiom HUD V2)", OBS_TEXT_INFO);
 	obs_properties_add_bool(props, "roi_enabled", "Enable ROI stream");
-	obs_property_t *games_list = obs_properties_add_list(props, "roi_game", "Game", OBS_COMBO_TYPE_LIST,
-							     OBS_COMBO_FORMAT_STRING);
+	obs_property_t *games_list =
+		obs_properties_add_list(props, "roi_game", "Game", OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
 	obs_properties_add_path(props, "games_file", "Game profiles file (game.json, optional)", OBS_PATH_FILE,
 				"JSON (*.json)", nullptr);
 	obs_property_set_modified_callback(obs_properties_get(props, "games_file"), whf_games_file_modified);

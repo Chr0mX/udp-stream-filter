@@ -95,14 +95,13 @@ inline std::vector<GameProfile> default_game_profiles()
 
 // Entries in `user` replace same-named defaults (case-sensitive) and new
 // names are appended. Entries with an empty name are skipped.
-inline std::vector<GameProfile> merge_game_profiles(std::vector<GameProfile> base,
-						    const std::vector<GameProfile> &user)
+inline std::vector<GameProfile> merge_game_profiles(std::vector<GameProfile> base, const std::vector<GameProfile> &user)
 {
 	for (const GameProfile &u : user) {
 		if (u.name.empty())
 			continue;
-		auto it = std::find_if(base.begin(), base.end(),
-				       [&](const GameProfile &g) { return g.name == u.name; });
+		auto it =
+			std::find_if(base.begin(), base.end(), [&](const GameProfile &g) { return g.name == u.name; });
 		if (it != base.end())
 			it->roi = u.roi;
 		else

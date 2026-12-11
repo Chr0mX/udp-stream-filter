@@ -32,7 +32,7 @@
 #ifndef PluginName
   #define PluginName "Colour"     ; must exactly match buildspec.json "name"
 #endif
-#define PluginDisplayName "Colour"
+#define PluginDisplayName "Colour OCR v1"
 #ifndef PluginVersion
   #define PluginVersion "1.2.0"              ; must match buildspec.json "version"
 #endif
@@ -72,7 +72,7 @@ ArchitecturesInstallIn64BitMode=x64
 Compression=lzma2
 SolidCompression=yes
 OutputDir=installer_output
-OutputBaseFilename={#PluginName}-{#PluginVersion}-installer
+OutputBaseFilename=Colour-OCR-v1-installer
 UninstallDisplayName={#PluginDisplayName}
 WizardStyle=modern
 

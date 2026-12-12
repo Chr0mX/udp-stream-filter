@@ -4,10 +4,9 @@
 ### Added
 - New plugin **ColourHUD** with the filter **UDP Hud (Colour)**, installed next
   to **Colour** (own DLL, own folder, own installer
-  `ColourHUD-<version>-installer.exe`): OCR crop stream (default port 5602) and
-  optional game ROI stream (default port 5601, presets from `game.json`), each
-  with its own FPS cap and one shared target host, JPEG quality and payload size.
-- Per-stream status log lines.
+  `ColourHUD-<version>-installer.exe`): OCR crop stream (default port 5602)
+  with its own FPS cap, target host, JPEG quality and payload size.
+- Status log lines.
 
 ### Changed
 - **Colour** (filter **UDP Stream (Colour)**) is the same as 1.2.0.

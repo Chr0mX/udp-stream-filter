@@ -9,7 +9,7 @@ Two separate plugins, each with its own installer and DLL (install either or bot
 - **Colour** (`Colour-<version>-installer.exe`): filter **UDP Stream (Colour)**,
   the 320/640 inference crop stream. Unchanged from 1.2.0.
 - **ColourHUD** (`ColourHUD-<version>-installer.exe`): filter **UDP Hud (Colour)**,
-  the OCR crop stream, and optional game ROI stream.
+  the OCR crop stream.
 
 ## Features
 
@@ -95,48 +95,25 @@ in CI before packaging.
 
 A second filter, in its own plugin (ColourHUD, Windows and Linux) (**Filters → + → UDP Hud (Colour)**).
 It does not change **UDP Stream (Colour)** or its 320/640 streams; use both on
-the same source if you want the aim stream and the HUD streams together.
+the same source if you want the aim stream and the OCR stream together.
 
-One filter sends up to two independent JPEG-over-UDP streams (same wire
+One filter sends a JPEG-over-UDP stream (same wire
 format as above). The original video always
 passes through untouched.
 
-**Shared settings** (one set for everything below): Target Host, JPEG Quality,
-UDP Payload Size and the **Apply Target Address** button. Only the ports and
-FPS caps are per stream, because Axiom listens on a different port for each.
+**Settings**: Target Host, JPEG Quality, UDP Payload Size, the **Apply Target
+Address** button, plus the OCR port, crop and FPS cap.
 
 - **OCR stream** (for Axiom's V1 OCR, default port **5602**): fixed crop
   `X1=1500, Y1=954, X2=1869, Y2=1057` (source pixels, 1080p reference), default
   2 FPS. Invalid or inverted coordinates fall back to that default. If the
   source is smaller than the crop, the crop is clamped/shifted to fit.
-- **ROI stream** (optional, off by default; default port **5601**, the port of
-  Axiom's HUD V2 receiver): pick a game from the dropdown, own FPS cap
-  (default 10). Native pixels only, no colour processing. A game with no ROI
-  keeps the stream off and logs a line.
-- Frame rate is gated per stream inside the render callback without blocking,
-  so neither stream delays the other or OBS video.
-
-### game.json (ROI presets)
-
-A flat JSON object: game name → `"x1,y1,x2,y2"` in source pixels, or `""` for a
-game with no ROI. See `examples/game.json`.
-
-```json
-{
-  "Apex Legends": "1490,900,1870,1080",
-  "Valorant": "",
-  "Example Game": "100,200,500,400"
-}
-```
-
-Built in: Apex Legends and Valorant. A file entry with the same name replaces
-the built-in one; a missing or invalid file only logs a warning.
 
 ### Diagnostics (OBS log)
 
 Each stage logs on its own, so you can check them independently:
 
-- `[weapon-hud:ocr] status: ... fps, ... kbps` and `[weapon-hud:roi] status: ...`
+- `[weapon-hud:ocr] status: ... fps, ... kbps`
   every ~5 s while streaming: per-stream FPS, bitrate, drops, errors.
 
 In Axiom: Capture → UDP Stream → **OCR UDP Stream** with the same port.

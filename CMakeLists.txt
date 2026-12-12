@@ -66,20 +66,43 @@ set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES MSVC_RUNTIME_LIBRARY "Mul
 target_sources(
   ${CMAKE_PROJECT_NAME}
   PRIVATE
+    src/module_colour.cpp
     src/udp_stream_filter.cpp
     src/udp_stream_capture.cpp
     src/udp_stream_net.cpp
     src/udp_stream_properties.cpp
-    src/weapon_hud_filter.cpp
-    src/weapon_hud_filter.h
-    src/weapon_hud_util.h
-    src/weapon_detect.h
-    src/aim_lead.h
     src/udp_stream_filter.h
     src/udp_stream_util.h
 )
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
+
+# Second, independent plugin: "UDP Hud (Colour)" (OCR crop + game ROI streams,
+# weapon detector, aim-lead inputs). Its own module, DLL, install folder and
+# installer, so it installs next to "Colour" without touching it. It shares the
+# capture / encode / UDP-send code but registers only its own filter.
+# Not built on macOS.
+if(NOT APPLE)
+  add_library(ColourHUD MODULE)
+  target_link_libraries(ColourHUD PRIVATE OBS::libobs ${OpenCV_LIBS})
+  target_include_directories(ColourHUD PRIVATE ${OpenCV_INCLUDE_DIRS})
+  set_target_properties(ColourHUD PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  target_sources(
+    ColourHUD
+    PRIVATE
+      src/module_hud.cpp
+      src/weapon_hud_filter.cpp
+      src/udp_stream_capture.cpp
+      src/udp_stream_net.cpp
+      src/weapon_hud_filter.h
+      src/weapon_hud_util.h
+      src/weapon_detect.h
+      src/aim_lead.h
+      src/udp_stream_filter.h
+      src/udp_stream_util.h
+  )
+  set_target_properties_plugin(ColourHUD PROPERTIES OUTPUT_NAME ColourHUD)
+endif()
 
 # Pure unit tests for crop/header/trailer helpers (no OBS/OpenCV linkage).
 option(ENABLE_UDP_STREAM_TESTS "Build udp_stream_util unit tests" ON)

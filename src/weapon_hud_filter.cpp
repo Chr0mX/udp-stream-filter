@@ -14,7 +14,7 @@
 static const char *whf_get_name(void *unused)
 {
 	UNUSED_PARAMETER(unused);
-	return "Colour OCR";
+	return "UDP Hud (Colour)";
 }
 
 static int64_t ms_since(const std::chrono::steady_clock::time_point &t0)

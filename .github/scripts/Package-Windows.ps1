@@ -95,7 +95,11 @@ function Package {
         # check-event job), and installer.iss has no way to know that on
         # its own. Without this, ISCC looks for the built DLL under the
         # wrong rundir\<config>\ folder and fails outright.
+        # One installer per plugin: Colour ("UDP Stream (Colour)", original
+        # AppId) and ColourHUD ("UDP Hud (Colour)", its own AppId), so each
+        # installs next to the other without overwriting it.
         Invoke-External $Iscc "/DPluginName=${ProductName}" "/DPluginVersion=${ProductVersion}" "/DRundirConfig=${Configuration}" "${ProjectRoot}/installer.iss"
+        Invoke-External $Iscc "/DPluginName=ColourHUD" "/DPluginDisplayName=UDP Hud (Colour)" "/DAppIdGuid={{4E1D7A52-3C0B-4F7E-9D2A-6B8C5F1E0A93}" "/DPluginVersion=${ProductVersion}" "/DRundirConfig=${Configuration}" "${ProjectRoot}/installer.iss"
         Log-Group
     }
 }

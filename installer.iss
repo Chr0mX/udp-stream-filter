@@ -32,7 +32,15 @@
 #ifndef PluginName
   #define PluginName "Colour"     ; must exactly match buildspec.json "name"
 #endif
-#define PluginDisplayName "Colour OCR"
+#ifndef PluginDisplayName
+  #define PluginDisplayName "UDP Stream (Colour)"
+#endif
+; AppId (with its leading "{{" escape): keep each plugin's stable so updates
+; upgrade in place. "Colour" keeps the id it has always had; ColourHUD gets
+; its own, so the two plugins install side by side.
+#ifndef AppIdGuid
+  #define AppIdGuid "{{B6C3F2B0-7B9E-4B6E-9A2E-1F3C8D4E5A6B}"
+#endif
 #ifndef PluginVersion
   #define PluginVersion "1.3.0"              ; must match buildspec.json "version"
 #endif
@@ -58,7 +66,7 @@
 ; Generate your own unique GUID for a real release (in Inno Setup's Tools
 ; menu: "Generate GUID"), then keep it stable across versions so updates
 ; upgrade in-place instead of creating duplicate Add/Remove Programs entries.
-AppId={{B6C3F2B0-7B9E-4B6E-9A2E-1F3C8D4E5A6B}
+AppId={#AppIdGuid}
 AppName={#PluginDisplayName}
 AppVersion={#PluginVersion}
 AppPublisher=Chr0mX
@@ -72,7 +80,7 @@ ArchitecturesInstallIn64BitMode=x64
 Compression=lzma2
 SolidCompression=yes
 OutputDir=installer_output
-OutputBaseFilename=Colour-OCR-installer
+OutputBaseFilename={#PluginName}-{#PluginVersion}-installer
 UninstallDisplayName={#PluginDisplayName}
 WizardStyle=modern
 

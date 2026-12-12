@@ -148,5 +148,8 @@ void encode_thread_func(udp_stream_filter *f);
 void udp_stream_get_defaults(obs_data_t *settings);
 obs_properties_t *udp_stream_get_properties(void *data);
 
+// --- udp_stream_filter.cpp: registers the "UDP Stream (Colour)" filter ---
+void udp_stream_register();
+
 // --- udp_stream_filter.cpp helpers used by render ---
 void draw_crop_overlay(float x, float y, float w, float h, float src_w, float src_h);

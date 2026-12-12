@@ -1,12 +1,8 @@
-// udp_stream_filter.cpp -- OBS module entry points and the filter's own
-// lifecycle/settings callbacks.
+// udp_stream_filter.cpp -- the "UDP Stream (Colour)" filter's own
+// lifecycle/settings callbacks. Module entry points live in module_colour.cpp.
 #include "udp_stream_filter.h"
-#include "weapon_hud_filter.h"
 
 #include <algorithm>
-
-OBS_DECLARE_MODULE()
-OBS_MODULE_USE_DEFAULT_LOCALE("xudp", "en-US")
 
 static void udp_stream_update(void *data, obs_data_t *settings);
 
@@ -54,7 +50,7 @@ void draw_crop_overlay(float x, float y, float w, float h, float src_w, float sr
 static const char *udp_stream_get_name(void *unused)
 {
 	UNUSED_PARAMETER(unused);
-	return "Colour UDP";
+	return "UDP Stream (Colour)";
 }
 
 static void udp_stream_video_render(void *data, gs_effect_t *effect)
@@ -246,21 +242,8 @@ static void udp_stream_update(void *data, obs_data_t *settings)
 	}
 }
 
-#ifdef _WIN32
-static bool g_wsa_started = false;
-#endif
-
-bool obs_module_load(void)
+void udp_stream_register()
 {
-#ifdef _WIN32
-	WSADATA wsa;
-	if (WSAStartup(MAKEWORD(2, 2), &wsa) == 0) {
-		g_wsa_started = true;
-	} else {
-		blog(LOG_ERROR, "[xudp] WSAStartup failed");
-	}
-#endif
-
 	struct obs_source_info udp_stream_filter_info = {};
 	udp_stream_filter_info.id = "udp_stream_filter";
 	udp_stream_filter_info.type = OBS_SOURCE_TYPE_FILTER;
@@ -274,14 +257,4 @@ bool obs_module_load(void)
 	udp_stream_filter_info.video_render = udp_stream_video_render;
 
 	obs_register_source(&udp_stream_filter_info);
-	weapon_hud_register();
-	return true;
-}
-
-void obs_module_unload(void)
-{
-#ifdef _WIN32
-	if (g_wsa_started)
-		WSACleanup();
-#endif
 }

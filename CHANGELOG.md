@@ -2,20 +2,15 @@
 
 ## 1.3.0
 ### Added
-- **Colour OCR** filter (second filter in the plugin, next to **Colour UDP**):
-  OCR crop stream (default port 5602) and optional game ROI stream (default
-  port 5601, presets from `game.json`), each with its own FPS cap; one shared
-  target host, JPEG quality and payload size.
-- Weapon / scope / attachment detector fed by `ocr1:` / `ocr2:` text lines from
-  Axiom, with confidence, confirm-before-switch and stale fallback.
-- Aim-lead inputs (projectile speed, gravity, optic zoom) read from Axiom's
-  `weapon_profiles.json`, shared by ocr1 and ocr2; optional `AIMLEAD` output.
-- Per-stream status log lines and a detector diagnostics line.
-- Windows installer is named `Colour-OCR-installer.exe` ("Colour OCR").
+- New plugin **ColourHUD** with the filter **UDP Hud (Colour)**, installed next
+  to **Colour** (own DLL, own folder, own installer
+  `ColourHUD-<version>-installer.exe`): OCR crop stream (default port 5602)
+  with its own FPS cap, target host, JPEG quality and payload size.
+- Status log lines.
 
 ### Changed
-- The original filter is now shown as **Colour UDP** (same behaviour and
-  settings; saved scenes are unaffected).
+- **Colour** (filter **UDP Stream (Colour)**) is the same as 1.2.0.
+- macOS CI builds all three unit-test programs.
 
 ## 1.2.0 - 2026-11-22
 

@@ -142,9 +142,12 @@ build() {
   run_xcodebuild ${build_args}
 
   log_group "Building unit tests..."
-  run_xcodebuild ONLY_ACTIVE_ARCH=NO -arch arm64 -project ${product_name}.xcodeproj \
-    -target udp_stream_tests -destination "generic/platform=macOS,name=Any Mac" \
-    -configuration ${config} -parallelizeTargets -hideShellScriptEnvironment build
+  local test_target
+  for test_target in udp_stream_tests weapon_hud_tests weapon_detect_tests; do
+    run_xcodebuild ONLY_ACTIVE_ARCH=NO -arch arm64 -project ${product_name}.xcodeproj \
+      -target ${test_target} -destination "generic/platform=macOS,name=Any Mac" \
+      -configuration ${config} -parallelizeTargets -hideShellScriptEnvironment build
+  done
 
   log_group "Running unit tests..."
   ctest --output-on-failure -C ${config}

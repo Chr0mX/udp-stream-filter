@@ -191,20 +191,19 @@ static obs_properties_t *whf_get_properties(void *data)
 	UNUSED_PARAMETER(data);
 	obs_properties_t *props = obs_properties_create();
 
-	obs_properties_add_text(props, "shared_header", "OCR stream settings", OBS_TEXT_INFO);
-	obs_properties_add_text(props, "target_ip", "Target Host (Axiom)", OBS_TEXT_DEFAULT);
+	obs_properties_add_bool(props, "ocr_enabled", "Enable OCR Streaming");
+	obs_properties_add_text(props, "target_ip", "Target Host (IP or hostname)", OBS_TEXT_DEFAULT);
+	obs_properties_add_int(props, "ocr_port", "Target Port", 1, 65535, 1);
 	obs_properties_add_button2(props, "target_apply", "Apply Target Address", whf_apply_target, data);
-	obs_properties_add_int_slider(props, "jpeg_quality", "JPEG Quality", 1, 100, 1);
-	obs_properties_add_int(props, "udp_payload_size", "UDP Payload Size (bytes)", 500, 60000, 100);
 
-	obs_properties_add_text(props, "ocr_header", "OCR1 weapon text stream (Axiom V1 OCR)", OBS_TEXT_INFO);
-	obs_properties_add_bool(props, "ocr_enabled", "Enable OCR stream");
-	obs_properties_add_int(props, "ocr_port", "OCR Target Port", 1, 65535, 1);
+	obs_properties_add_int(props, "udp_payload_size", "UDP Payload Size (bytes)", 500, 60000, 100);
+	obs_properties_add_int_slider(props, "jpeg_quality", "JPEG Quality", 1, 100, 1);
+	obs_properties_add_int(props, "ocr_fps", "Max FPS (0 = uncapped)", 0, 240, 1);
+
 	obs_properties_add_int(props, "ocr_x1", "OCR Crop X1 (left)", 0, 7680, 1);
 	obs_properties_add_int(props, "ocr_y1", "OCR Crop Y1 (top)", 0, 4320, 1);
 	obs_properties_add_int(props, "ocr_x2", "OCR Crop X2 (right)", 1, 7680, 1);
 	obs_properties_add_int(props, "ocr_y2", "OCR Crop Y2 (bottom)", 1, 4320, 1);
-	obs_properties_add_int(props, "ocr_fps", "OCR Max FPS (0 = uncapped)", 0, 60, 1);
 	return props;
 }
 

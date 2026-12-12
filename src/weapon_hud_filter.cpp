@@ -86,7 +86,7 @@ static void channel_apply(udp_stream_filter *c, bool enabled, const std::string 
 	c->target_port = port;
 
 	if (c->udp_enabled) {
-		if (!was_enabled || c->sock == INVALID_SOCKET)
+		if (!was_enabled || c->sock == INVALID_SOCKET || port != c->applied_port)
 			setup_socket_locked(c);
 	} else if (c->sock != INVALID_SOCKET) {
 		closesocket(c->sock);

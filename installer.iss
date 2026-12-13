@@ -33,16 +33,15 @@
   #define PluginName "Colour"     ; must exactly match buildspec.json "name"
 #endif
 #ifndef PluginDisplayName
-  #define PluginDisplayName "UDP Stream (Colour)"
+  #define PluginDisplayName "Colour (UDP Stream + UDP Hud)"
 #endif
-; AppId (with its leading "{{" escape): keep each plugin's stable so updates
-; upgrade in place. "Colour" keeps the id it has always had; ColourHUD gets
-; its own, so the two plugins install side by side.
+; AppId (with its leading "{{" escape): keep it stable so updates upgrade in
+; place. Colour keeps the id it has always had.
 #ifndef AppIdGuid
   #define AppIdGuid "{{B6C3F2B0-7B9E-4B6E-9A2E-1F3C8D4E5A6B}"
 #endif
 #ifndef PluginVersion
-  #define PluginVersion "1.3.0"              ; must match buildspec.json "version"
+  #define PluginVersion "1.4.0"              ; must match buildspec.json "version"
 #endif
 #ifndef RundirConfig
   ; Matches the CMake preset's build configuration for a normal (non-tag)
@@ -99,6 +98,9 @@ Source: "{#SourceRundir}\{#PluginName}\*"; \
     Check: DirExists(ExpandConstant('{#SourceRundir}\{#PluginName}'))
 
 [InstallDelete]
+; The former separate ColourHUD plugin (1.3.x) is now part of Colour; remove its
+; folder so its DLL does not register the same filter a second time.
+Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\ColourHUD"
 ; Remove files from previous (legacy) layouts so OBS doesn't see duplicates.
 ; ProgramData legacy: ...\plugins\<name>\bin\64bit\<name>.dll
 Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\{#PluginName}\bin"

@@ -4,12 +4,13 @@ OBS Studio filter that captures a (optionally cropped / downscaled) region of a
 source, JPEG-encodes it on a background thread, and sends it over UDP using a
 chunked wire protocol compatible with Axiom’s `udp_receiver.py`.
 
-Two separate plugins, each with its own installer and DLL (install either or both):
+One plugin (**Colour**, one installer `Colour-<version>-installer.exe`) with two filters:
 
-- **Colour** (`Colour-<version>-installer.exe`): filter **UDP Stream (Colour)**,
-  the 320/640 inference crop stream. Unchanged from 1.2.0.
-- **ColourHUD** (`ColourHUD-<version>-installer.exe`): filter **UDP Hud (Colour)**,
-  the OCR crop stream.
+- **UDP Stream (Colour)**: the 320/640 inference crop stream. Unchanged.
+- **UDP Hud (Colour)**: the OCR crop stream.
+
+Since 1.4.0 these are one plugin; the separate ColourHUD plugin and installer
+no longer exist. The Colour installer removes an old ColourHUD folder.
 
 ## Features
 
@@ -91,9 +92,9 @@ g++ -std=c++17 -o udp_stream_tests tests/test_udp_stream_util.cpp
 archives, and installer. Release tags of the form `1.2.3` overwrite that field
 in CI before packaging.
 
-## UDP Hud (Colour) filter (ColourHUD plugin)
+## UDP Hud (Colour) filter
 
-A second filter, in its own plugin (ColourHUD, Windows and Linux) (**Filters → + → UDP Hud (Colour)**).
+A second filter in the same plugin (**Filters → + → UDP Hud (Colour)**).
 It does not change **UDP Stream (Colour)** or its 320/640 streams; use both on
 the same source if you want the aim stream and the OCR stream together.
 

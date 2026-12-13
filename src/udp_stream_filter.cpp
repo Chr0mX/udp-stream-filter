@@ -47,6 +47,144 @@ void draw_crop_overlay(float x, float y, float w, float h, float src_w, float sr
 	gs_projection_pop();
 }
 
+// --- channel helpers (also used for the OCR channel and the legacy HUD filter) ---
+
+void udp_channel_init(udp_stream_filter *c, obs_source_t *source, const char *log_tag)
+{
+	c->source = source;
+	c->log_tag = log_tag;
+	c->texrender = gs_texrender_create(GS_BGRA, GS_ZS_NONE);
+	c->stagesurface[0] = c->stagesurface[1] = nullptr;
+	c->stage_width[0] = c->stage_width[1] = 0;
+	c->stage_height[0] = c->stage_height[1] = 0;
+	c->stage_valid[0] = c->stage_valid[1] = false;
+	c->stage_write_idx = 0;
+	c->sock = INVALID_SOCKET;
+	c->addr_len = 0;
+	c->applied_port = 0;
+	c->frames_sent = 0;
+	c->first_sent = false;
+	c->last_send = std::chrono::steady_clock::now();
+	c->fps_window_start = std::chrono::steady_clock::now();
+	c->last_status_log = std::chrono::steady_clock::now();
+	c->pending_count = 0;
+	c->udp_payload_size = 1400;
+	c->downscale_to = 0;
+	c->show_crop_overlay = false;
+	c->append_timestamp_trailer = true;
+	c->crop_enabled = true;
+
+	c->enc_running = true;
+	c->enc_thread = std::thread(encode_thread_func, c);
+}
+
+void udp_channel_stop(udp_stream_filter *c)
+{
+	c->enc_running = false;
+	c->enc_cv.notify_all();
+	if (c->enc_thread.joinable())
+		c->enc_thread.join();
+	if (c->sock != INVALID_SOCKET) {
+		closesocket(c->sock);
+		c->sock = INVALID_SOCKET;
+	}
+}
+
+void udp_channel_free_gpu(udp_stream_filter *c)
+{
+	if (c->stagesurface[0])
+		gs_stagesurface_destroy(c->stagesurface[0]);
+	if (c->stagesurface[1])
+		gs_stagesurface_destroy(c->stagesurface[1]);
+	if (c->texrender)
+		gs_texrender_destroy(c->texrender);
+}
+
+// Applies one channel's settings under its net_mtx; socket rules are the
+// main filter's: (re)build only when streaming turns on or never bound.
+void udp_channel_apply(udp_stream_filter *c, bool enabled, const std::string &ip, int port, int fps, int quality,
+		       int payload, const HudCropSpec &crop)
+{
+	std::lock_guard<std::mutex> lock(c->net_mtx);
+	const bool was_enabled = c->udp_enabled;
+
+	c->udp_enabled = enabled;
+	c->jpeg_quality = std::max(1, std::min(100, quality));
+	c->max_fps = std::max(0, std::min(240, fps));
+	c->udp_payload_size = payload;
+	c->crop_enabled = true;
+	c->crop_width = crop.width;
+	c->crop_height = crop.height;
+	c->crop_anchor_x = crop.anchor_x;
+	c->crop_anchor_y = crop.anchor_y;
+	c->target_ip = ip;
+	c->target_port = port;
+
+	if (c->udp_enabled) {
+		if (!was_enabled || c->sock == INVALID_SOCKET)
+			setup_socket_locked(c);
+	} else if (c->sock != INVALID_SOCKET) {
+		closesocket(c->sock);
+		c->sock = INVALID_SOCKET;
+	}
+}
+
+void udp_channel_apply_net(udp_stream_filter *c)
+{
+	std::lock_guard<std::mutex> lock(c->net_mtx);
+	if (c->udp_enabled) {
+		setup_socket_locked(c);
+	} else if (setup_socket_locked(c) && c->sock != INVALID_SOCKET) {
+		closesocket(c->sock);
+		c->sock = INVALID_SOCKET;
+	}
+}
+
+// Non-blocking FPS gate + capture, same pattern as the main filter's
+// video_render: a channel that is not due simply skips this frame.
+void udp_channel_tick(udp_stream_filter *c, obs_source_t *target, uint32_t width, uint32_t height)
+{
+	bool enabled;
+	int max_fps;
+	{
+		std::lock_guard<std::mutex> lock(c->net_mtx);
+		enabled = c->udp_enabled;
+		max_fps = c->max_fps;
+	}
+	if (!enabled)
+		return;
+
+	if (max_fps > 0) {
+		auto now = std::chrono::steady_clock::now();
+		auto min_interval = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+			std::chrono::duration<double>(1.0 / (double)max_fps));
+		if (!c->first_sent) {
+			c->last_send = now;
+			c->first_sent = true;
+		} else if (now - c->last_send < min_interval) {
+			return;
+		} else {
+			c->last_send += min_interval;
+			if (now - c->last_send > min_interval)
+				c->last_send = now - min_interval;
+		}
+	}
+	capture_and_queue_frame(c, target, width, height);
+}
+
+void udp_stream_apply_ocr_settings(udp_stream_filter *ocr, obs_data_t *s, const std::string &ip, int quality,
+				   int payload)
+{
+	HudRoi roi{(int)obs_data_get_int(s, "ocr_x1"), (int)obs_data_get_int(s, "ocr_y1"),
+		   (int)obs_data_get_int(s, "ocr_x2"), (int)obs_data_get_int(s, "ocr_y2")};
+	if (!roi_valid(roi))
+		blog(LOG_WARNING, "[xudp] HUD/OCR crop %d,%d,%d,%d is invalid; using the default %d,%d,%d,%d", roi.x1,
+		     roi.y1, roi.x2, roi.y2, WHF_OCR_X1, WHF_OCR_Y1, WHF_OCR_X2, WHF_OCR_Y2);
+
+	udp_channel_apply(ocr, obs_data_get_bool(s, "ocr_enabled"), ip, (int)obs_data_get_int(s, "ocr_port"),
+			  (int)obs_data_get_int(s, "ocr_fps"), quality, payload, crop_spec_from_roi(roi));
+}
+
 static const char *udp_stream_get_name(void *unused)
 {
 	UNUSED_PARAMETER(unused);
@@ -104,6 +242,10 @@ static void udp_stream_video_render(void *data, gs_effect_t *effect)
 			capture_and_queue_frame(f, target, width, height);
 	}
 
+	// HUD / OCR stream: its own crop, port and FPS gate, same source frame.
+	if (target && f->ocr && width > 0 && height > 0)
+		udp_channel_tick(f->ocr, target, width, height);
+
 	// Crop overlay is drawn onto the preview/program output so anchors are
 	// visible without guessing. Independent of whether streaming is on.
 	if (target && show_overlay && crop_enabled && width > 0 && height > 0) {
@@ -146,6 +288,9 @@ static void *udp_stream_create(obs_data_t *settings, obs_source_t *source)
 	f->enc_running = true;
 	f->enc_thread = std::thread(encode_thread_func, f);
 
+	f->ocr = new udp_stream_filter();
+	udp_channel_init(f->ocr, source, "xudp:ocr");
+
 	udp_stream_update(f, settings);
 
 	return f;
@@ -163,7 +308,12 @@ static void udp_stream_destroy(void *data)
 	if (f->sock != INVALID_SOCKET)
 		closesocket(f->sock);
 
+	if (f->ocr)
+		udp_channel_stop(f->ocr);
+
 	obs_enter_graphics();
+	if (f->ocr)
+		udp_channel_free_gpu(f->ocr);
 	if (f->stagesurface[0])
 		gs_stagesurface_destroy(f->stagesurface[0]);
 	if (f->stagesurface[1])
@@ -172,6 +322,7 @@ static void udp_stream_destroy(void *data)
 		gs_texrender_destroy(f->texrender);
 	obs_leave_graphics();
 
+	delete f->ocr;
 	delete f;
 }
 
@@ -206,6 +357,12 @@ static void udp_stream_update(void *data, obs_data_t *settings)
 		new_crop_width = (int)obs_data_get_int(settings, "crop_width");
 		new_crop_height = (int)obs_data_get_int(settings, "crop_height");
 	}
+
+	// HUD / OCR channel shares host, quality and payload with the main stream
+	// but has its own mutex, so apply it before taking the main one.
+	if (f->ocr)
+		udp_stream_apply_ocr_settings(f->ocr, settings, new_ip, new_jpeg_quality,
+					      (int)clamp_udp_payload(new_payload));
 
 	std::lock_guard<std::mutex> net_lock(f->net_mtx);
 

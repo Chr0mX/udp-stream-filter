@@ -1,6 +1,7 @@
 #pragma once
 
 #include "udp_stream_util.h"
+#include "weapon_hud_util.h"
 
 #include <obs-module.h>
 #include <obs-source.h>
@@ -134,6 +135,11 @@ struct udp_stream_filter {
 	// Prefix for this instance's status log lines. The Weapon HUD filter
 	// sets "weapon-hud:ocr" / "weapon-hud:roi" so streams can be told apart.
 	std::string log_tag{"xudp"};
+
+	// Optional second channel: the HUD / OCR crop stream (Axiom V1 OCR, port
+	// 5602 by default). Owned by the main filter instance; null for a channel
+	// that is itself the OCR stream. Same struct, same capture/encode/send code.
+	udp_stream_filter *ocr{nullptr};
 };
 
 // --- udp_stream_net.cpp ---
@@ -150,6 +156,19 @@ obs_properties_t *udp_stream_get_properties(void *data);
 
 // --- udp_stream_filter.cpp: registers the "UDP Stream (Colour)" filter ---
 void udp_stream_register();
+
+// --- udp_stream_filter.cpp: channel helpers shared by the filter and the legacy HUD filter ---
+void udp_channel_init(udp_stream_filter *c, obs_source_t *source, const char *log_tag);
+void udp_channel_stop(udp_stream_filter *c);
+void udp_channel_free_gpu(udp_stream_filter *c);
+void udp_channel_apply(udp_stream_filter *c, bool enabled, const std::string &ip, int port, int fps, int quality,
+		       int payload, const HudCropSpec &crop);
+void udp_channel_tick(udp_stream_filter *c, obs_source_t *target, uint32_t width, uint32_t height);
+// Re-resolves/rebinds a channel's socket to its current target (Apply button).
+void udp_channel_apply_net(udp_stream_filter *c);
+// Reads the ocr_* settings and applies them to the OCR channel.
+void udp_stream_apply_ocr_settings(udp_stream_filter *ocr, obs_data_t *settings, const std::string &ip, int quality,
+				   int payload);
 
 // --- udp_stream_filter.cpp helpers used by render ---
 void draw_crop_overlay(float x, float y, float w, float h, float src_w, float src_h);

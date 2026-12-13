@@ -4,13 +4,14 @@ OBS Studio filter that captures a (optionally cropped / downscaled) region of a
 source, JPEG-encodes it on a background thread, and sends it over UDP using a
 chunked wire protocol compatible with Axiom’s `udp_receiver.py`.
 
-One plugin (**Colour**, one installer `Colour-<version>-installer.exe`) with two filters:
+One plugin (**Colour**, one installer `Colour-<version>-installer.exe`) with **one
+filter**, **UDP Stream (Colour)**. It sends the 320/640 inference crop stream
+and, optionally, a second **HUD / OCR** crop stream (for Axiom's V1 OCR) from
+the same filter.
 
-- **UDP Stream (Colour)**: the 320/640 inference crop stream. Unchanged.
-- **UDP Hud (Colour)**: the OCR crop stream.
-
-Since 1.4.0 these are one plugin; the separate ColourHUD plugin and installer
-no longer exist. The Colour installer removes an old ColourHUD folder.
+Since 1.4.0 the separate ColourHUD plugin and installer no longer exist and the
+HUD stream is a section inside the filter, not a second filter. The Colour
+installer removes an old ColourHUD folder.
 
 ## Features
 
@@ -92,29 +93,31 @@ g++ -std=c++17 -o udp_stream_tests tests/test_udp_stream_util.cpp
 archives, and installer. Release tags of the form `1.2.3` overwrite that field
 in CI before packaging.
 
-## UDP Hud (Colour) filter
+## HUD / OCR stream (inside UDP Stream (Colour))
 
-A second filter in the same plugin (**Filters → + → UDP Hud (Colour)**).
-It does not change **UDP Stream (Colour)** or its 320/640 streams; use both on
-the same source if you want the aim stream and the OCR stream together.
+At the bottom of the **UDP Stream (Colour)** settings. It does not change the
+main 320/640 stream; both streams are sent from the same filter and the original
+video always passes through untouched.
 
-One filter sends a JPEG-over-UDP stream (same wire
-format as above). The original video always
-passes through untouched.
+**Settings**: it shares Target Host, JPEG Quality, UDP Payload Size and the
+**Apply Target Address** button with the main stream. Its own settings are
+**Enable HUD / OCR stream**, **HUD Target Port**, the crop (X1/Y1/X2/Y2) and
+**HUD Max FPS**.
 
-**Settings**: Target Host, JPEG Quality, UDP Payload Size, the **Apply Target
-Address** button, plus the OCR port, crop and FPS cap.
-
-- **OCR stream** (for Axiom's V1 OCR, default port **5602**): fixed crop
-  `X1=1500, Y1=954, X2=1869, Y2=1057` (source pixels, 1080p reference), default
-  2 FPS. Invalid or inverted coordinates fall back to that default. If the
-  source is smaller than the crop, the crop is clamped/shifted to fit.
+- **HUD / OCR stream** (for Axiom's V1 OCR, default port **5602**, off by
+  default): crop `X1=1500, Y1=954, X2=1869, Y2=1057` (source pixels, 1080p
+  reference), default 2 FPS. Invalid or inverted coordinates fall back to that
+  default. If the source is smaller than the crop, the crop is clamped/shifted
+  to fit.
+- Scenes saved with the old 1.3.5 **UDP Hud (Colour)** filter still load and
+  stream (that filter id stays registered but is hidden from the Add menu).
+  For new scenes use the HUD / OCR section instead.
 
 ### Diagnostics (OBS log)
 
 Each stage logs on its own, so you can check them independently:
 
-- `[weapon-hud:ocr] status: ... fps, ... kbps`
+- `[xudp:ocr] status: ... fps, ... kbps`
   every ~5 s while streaming: per-stream FPS, bitrate, drops, errors.
 
 In Axiom: Capture → UDP Stream → **OCR UDP Stream** with the same port.

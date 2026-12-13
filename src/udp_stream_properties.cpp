@@ -21,6 +21,15 @@ void udp_stream_get_defaults(obs_data_t *settings)
 	obs_data_set_default_int(settings, "udp_payload_size", 1400);
 	obs_data_set_default_bool(settings, "show_crop_overlay", true);
 	obs_data_set_default_bool(settings, "append_timestamp_trailer", true);
+
+	// HUD / OCR stream (Axiom V1 OCR). Shares host, JPEG quality and payload size.
+	obs_data_set_default_bool(settings, "ocr_enabled", false);
+	obs_data_set_default_int(settings, "ocr_port", 5602);
+	obs_data_set_default_int(settings, "ocr_fps", 2);
+	obs_data_set_default_int(settings, "ocr_x1", WHF_OCR_X1);
+	obs_data_set_default_int(settings, "ocr_y1", WHF_OCR_Y1);
+	obs_data_set_default_int(settings, "ocr_x2", WHF_OCR_X2);
+	obs_data_set_default_int(settings, "ocr_y2", WHF_OCR_Y2);
 }
 
 static bool udp_stream_preset_modified(obs_properties_t *props, obs_property_t *property, obs_data_t *settings)
@@ -51,17 +60,11 @@ static bool udp_stream_apply_network(obs_properties_t *props, obs_property_t *pr
 		return false;
 
 	udp_stream_filter *f = (udp_stream_filter *)data;
-	std::lock_guard<std::mutex> net_lock(f->net_mtx);
-	if (f->udp_enabled) {
-		setup_socket_locked(f);
-	} else {
-		// Validate/resolve even when not streaming so the user gets
-		// immediate feedback on a bad host before enabling.
-		if (setup_socket_locked(f) && f->sock != INVALID_SOCKET) {
-			closesocket(f->sock);
-			f->sock = INVALID_SOCKET;
-		}
-	}
+	// Validate/resolve even when not streaming so the user gets
+	// immediate feedback on a bad host before enabling.
+	udp_channel_apply_net(f);
+	if (f->ocr)
+		udp_channel_apply_net(f->ocr);
 	return true;
 }
 
@@ -115,6 +118,15 @@ obs_properties_t *udp_stream_get_properties(void *data)
 	obs_property_list_add_int(scale_list, "416x416", 416);
 	obs_property_list_add_int(scale_list, "512x512", 512);
 	obs_property_list_add_int(scale_list, "640x640", 640);
+
+	obs_properties_add_text(props, "ocr_header", "HUD / OCR stream (Axiom V1 OCR)", OBS_TEXT_INFO);
+	obs_properties_add_bool(props, "ocr_enabled", "Enable HUD / OCR stream");
+	obs_properties_add_int(props, "ocr_port", "HUD Target Port", 1, 65535, 1);
+	obs_properties_add_int(props, "ocr_x1", "HUD Crop X1 (left)", 0, 7680, 1);
+	obs_properties_add_int(props, "ocr_y1", "HUD Crop Y1 (top)", 0, 4320, 1);
+	obs_properties_add_int(props, "ocr_x2", "HUD Crop X2 (right)", 1, 7680, 1);
+	obs_properties_add_int(props, "ocr_y2", "HUD Crop Y2 (bottom)", 1, 4320, 1);
+	obs_properties_add_int(props, "ocr_fps", "HUD Max FPS (0 = uncapped)", 0, 60, 1);
 
 	if (data) {
 		udp_stream_filter *f = (udp_stream_filter *)data;

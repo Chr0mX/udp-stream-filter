@@ -1,5 +1,5 @@
-// module_colour.cpp -- OBS module entry points for the Colour plugin (both filters:
-// "UDP Stream (Colour)" and "UDP Hud (Colour)").
+// module_colour.cpp -- OBS module entry points for the Colour plugin (one visible filter,
+// "UDP Stream (Colour)" with a HUD / OCR section; plus the hidden legacy "UDP Hud (Colour)" id).
 #include "udp_stream_filter.h"
 #include "weapon_hud_filter.h"
 

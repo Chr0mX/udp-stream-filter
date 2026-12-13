@@ -2,12 +2,16 @@
 
 ## 1.4.0
 ### Changed
-- **ColourHUD is merged into Colour.** One plugin (`Colour`, one DLL, one
-  installer) now provides both filters, **UDP Stream (Colour)** and
-  **UDP Hud (Colour)**. Filter ids and settings are unchanged, so existing
-  scenes keep working. The `ColourHUD` installer is discontinued; installing
-  Colour removes an old `ColourHUD` plugin folder. An old "UDP Hud (Colour)"
-  Add/Remove Programs entry may remain and can be uninstalled.
+- **ColourHUD is merged into Colour, as one filter.** One plugin (`Colour`, one
+  DLL, one installer) with the single filter **UDP Stream (Colour)**. The HUD /
+  OCR crop stream (default port 5602, off by default) is now a section in that
+  filter's settings, with its own port, crop and FPS cap, and shares Target
+  Host, JPEG Quality and Payload Size with the main stream. The main filter id
+  and its settings are unchanged. The old **UDP Hud (Colour)** filter id stays
+  registered but hidden, so scenes saved with it keep working. The `ColourHUD`
+  installer is discontinued; installing Colour removes an old `ColourHUD` plugin
+  folder. An old "UDP Hud (Colour)" Add/Remove Programs entry may remain and can
+  be uninstalled.
 
 ## 1.3.0
 ### Added

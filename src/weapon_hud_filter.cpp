@@ -1,6 +1,6 @@
-// weapon_hud_filter.cpp -- "Colour OCR" filter. UDP video
-// channel (OCR crop) with its target host / quality / payload size. Reuses capture_and_queue_frame /
-// encode_thread_func / setup_socket_locked from the existing filter unchanged.
+// weapon_hud_filter.cpp -- LEGACY "UDP Hud (Colour)" filter (1.3.5). The HUD / OCR
+// stream is now a section of the single "UDP Stream (Colour)" filter; this id stays
+// registered (hidden, OBS_SOURCE_CAP_OBSOLETE) only so existing scenes keep working.
 #include "weapon_hud_filter.h"
 
 #include <cstdio>
@@ -9,121 +9,7 @@
 static const char *whf_get_name(void *unused)
 {
 	UNUSED_PARAMETER(unused);
-	return "UDP Hud (Colour)";
-}
-
-// --- channel lifecycle (mirrors udp_stream_create/destroy) ----------------
-
-static void channel_init(udp_stream_filter *c, obs_source_t *source, const char *log_tag)
-{
-	c->source = source;
-	c->log_tag = log_tag;
-	c->texrender = gs_texrender_create(GS_BGRA, GS_ZS_NONE);
-	c->stagesurface[0] = c->stagesurface[1] = nullptr;
-	c->stage_width[0] = c->stage_width[1] = 0;
-	c->stage_height[0] = c->stage_height[1] = 0;
-	c->stage_valid[0] = c->stage_valid[1] = false;
-	c->stage_write_idx = 0;
-	c->sock = INVALID_SOCKET;
-	c->addr_len = 0;
-	c->applied_port = 0;
-	c->frames_sent = 0;
-	c->first_sent = false;
-	c->last_send = std::chrono::steady_clock::now();
-	c->fps_window_start = std::chrono::steady_clock::now();
-	c->last_status_log = std::chrono::steady_clock::now();
-	c->pending_count = 0;
-	c->udp_payload_size = 1400;
-	c->downscale_to = 0;
-	c->show_crop_overlay = false;
-	c->append_timestamp_trailer = true;
-	c->crop_enabled = true;
-
-	c->enc_running = true;
-	c->enc_thread = std::thread(encode_thread_func, c);
-}
-
-static void channel_stop(udp_stream_filter *c)
-{
-	c->enc_running = false;
-	c->enc_cv.notify_all();
-	if (c->enc_thread.joinable())
-		c->enc_thread.join();
-	if (c->sock != INVALID_SOCKET) {
-		closesocket(c->sock);
-		c->sock = INVALID_SOCKET;
-	}
-}
-
-static void channel_free_gpu(udp_stream_filter *c)
-{
-	if (c->stagesurface[0])
-		gs_stagesurface_destroy(c->stagesurface[0]);
-	if (c->stagesurface[1])
-		gs_stagesurface_destroy(c->stagesurface[1]);
-	if (c->texrender)
-		gs_texrender_destroy(c->texrender);
-}
-
-// Applies one channel's settings under its net_mtx; socket rules are the
-// existing filter's: (re)build only when streaming turns on or never bound.
-static void channel_apply(udp_stream_filter *c, bool enabled, const std::string &ip, int port, int fps, int quality,
-			  int payload, const HudCropSpec &crop)
-{
-	std::lock_guard<std::mutex> lock(c->net_mtx);
-	const bool was_enabled = c->udp_enabled;
-
-	c->udp_enabled = enabled;
-	c->jpeg_quality = std::max(1, std::min(100, quality));
-	c->max_fps = std::max(0, std::min(240, fps));
-	c->udp_payload_size = payload;
-	c->crop_enabled = true;
-	c->crop_width = crop.width;
-	c->crop_height = crop.height;
-	c->crop_anchor_x = crop.anchor_x;
-	c->crop_anchor_y = crop.anchor_y;
-	c->target_ip = ip;
-	c->target_port = port;
-
-	if (c->udp_enabled) {
-		if (!was_enabled || c->sock == INVALID_SOCKET)
-			setup_socket_locked(c);
-	} else if (c->sock != INVALID_SOCKET) {
-		closesocket(c->sock);
-		c->sock = INVALID_SOCKET;
-	}
-}
-
-// Non-blocking FPS gate + capture, same pattern as the existing filter's
-// video_render: a channel that is not due simply skips this frame.
-static void channel_tick(udp_stream_filter *c, obs_source_t *target, uint32_t width, uint32_t height)
-{
-	bool enabled;
-	int max_fps;
-	{
-		std::lock_guard<std::mutex> lock(c->net_mtx);
-		enabled = c->udp_enabled;
-		max_fps = c->max_fps;
-	}
-	if (!enabled)
-		return;
-
-	if (max_fps > 0) {
-		auto now = std::chrono::steady_clock::now();
-		auto min_interval = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-			std::chrono::duration<double>(1.0 / (double)max_fps));
-		if (!c->first_sent) {
-			c->last_send = now;
-			c->first_sent = true;
-		} else if (now - c->last_send < min_interval) {
-			return;
-		} else {
-			c->last_send += min_interval;
-			if (now - c->last_send > min_interval)
-				c->last_send = now - min_interval;
-		}
-	}
-	capture_and_queue_frame(c, target, width, height);
+	return "UDP Hud (Colour, legacy - use UDP Stream)";
 }
 
 // --- settings -------------------------------------------------------------
@@ -152,26 +38,7 @@ static void whf_update(void *data, obs_data_t *s)
 	const int quality = (int)obs_data_get_int(s, "jpeg_quality");
 	const int payload = (int)clamp_udp_payload((int)obs_data_get_int(s, "udp_payload_size"));
 
-	HudRoi ocr_roi{(int)obs_data_get_int(s, "ocr_x1"), (int)obs_data_get_int(s, "ocr_y1"),
-		       (int)obs_data_get_int(s, "ocr_x2"), (int)obs_data_get_int(s, "ocr_y2")};
-	if (!roi_valid(ocr_roi))
-		blog(LOG_WARNING, "[weapon-hud] OCR crop %d,%d,%d,%d is invalid; using the default %d,%d,%d,%d",
-		     ocr_roi.x1, ocr_roi.y1, ocr_roi.x2, ocr_roi.y2, WHF_OCR_X1, WHF_OCR_Y1, WHF_OCR_X2, WHF_OCR_Y2);
-
-	channel_apply(&w->ocr, obs_data_get_bool(s, "ocr_enabled"), ip, (int)obs_data_get_int(s, "ocr_port"),
-		      (int)obs_data_get_int(s, "ocr_fps"), quality, payload, crop_spec_from_roi(ocr_roi));
-}
-
-static bool whf_apply_net(udp_stream_filter *c)
-{
-	std::lock_guard<std::mutex> lock(c->net_mtx);
-	if (c->udp_enabled) {
-		setup_socket_locked(c);
-	} else if (setup_socket_locked(c) && c->sock != INVALID_SOCKET) {
-		closesocket(c->sock);
-		c->sock = INVALID_SOCKET;
-	}
-	return true;
+	udp_stream_apply_ocr_settings(&w->ocr, s, ip, quality, payload);
 }
 
 // Rebinds the OCR stream to the new address.
@@ -182,7 +49,7 @@ static bool whf_apply_target(obs_properties_t *p, obs_property_t *prop, void *da
 	if (!data)
 		return false;
 	weapon_hud_filter *w = (weapon_hud_filter *)data;
-	whf_apply_net(&w->ocr);
+	udp_channel_apply_net(&w->ocr);
 	return true;
 }
 
@@ -220,7 +87,7 @@ static void whf_video_render(void *data, gs_effect_t *effect)
 	uint32_t height = target ? obs_source_get_base_height(target) : 0;
 
 	if (target && width > 0 && height > 0) {
-		channel_tick(&w->ocr, target, width, height);
+		udp_channel_tick(&w->ocr, target, width, height);
 	}
 
 	// Original video always passes through untouched.
@@ -231,7 +98,7 @@ static void *whf_create(obs_data_t *settings, obs_source_t *source)
 {
 	weapon_hud_filter *w = new weapon_hud_filter();
 	w->source = source;
-	channel_init(&w->ocr, source, "weapon-hud:ocr");
+	udp_channel_init(&w->ocr, source, "weapon-hud:ocr");
 	whf_update(w, settings);
 	return w;
 }
@@ -239,10 +106,10 @@ static void *whf_create(obs_data_t *settings, obs_source_t *source)
 static void whf_destroy(void *data)
 {
 	weapon_hud_filter *w = (weapon_hud_filter *)data;
-	channel_stop(&w->ocr);
+	udp_channel_stop(&w->ocr);
 
 	obs_enter_graphics();
-	channel_free_gpu(&w->ocr);
+	udp_channel_free_gpu(&w->ocr);
 	obs_leave_graphics();
 
 	delete w;
@@ -253,7 +120,9 @@ void weapon_hud_register()
 	struct obs_source_info info = {};
 	info.id = "udp_stream_filter_weapon_hud";
 	info.type = OBS_SOURCE_TYPE_FILTER;
-	info.output_flags = OBS_SOURCE_VIDEO;
+	// Obsolete: hidden from the Add menu, but scenes saved with it still load
+	// and stream. New scenes use the HUD / OCR section of "UDP Stream (Colour)".
+	info.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CAP_OBSOLETE;
 	info.get_name = whf_get_name;
 	info.create = whf_create;
 	info.destroy = whf_destroy;

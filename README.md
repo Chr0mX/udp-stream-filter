@@ -53,6 +53,23 @@ Portable OBS installs ignore ProgramData; copy the same `Colour` folder to
 5. Tick **Enable UDP Streaming**.
 6. Use **Refresh Stream Stats** to confirm FPS / bitrate / errors.
 
+## Stream-only effects
+
+Tick **Stream-only effects** in the filter settings to process the copy that is
+sent over UDP. The OBS preview, recording and live stream are not changed.
+
+| Setting | Range | Neutral |
+|---|---|---|
+| Sharpen | 0 to 2 | 0 |
+| Brightness | -0.5 to 0.5 | 0 |
+| Contrast | 0.5 to 2 | 1 |
+| Saturation | 0 to 2 | 1 |
+| Gamma (above 1 lifts mid tones) | 0.5 to 2.5 | 1 |
+
+The pass runs on the GPU before readback. With the group unticked, or every
+value neutral, it is skipped entirely. It applies to the main stream only, not
+the HUD / OCR stream. Colour changes affect what Axiom's colour detection sees.
+
 ## Wire protocol
 
 Each UDP datagram:

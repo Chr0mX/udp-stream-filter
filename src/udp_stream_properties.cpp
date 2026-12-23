@@ -21,6 +21,12 @@ void udp_stream_get_defaults(obs_data_t *settings)
 	obs_data_set_default_int(settings, "udp_payload_size", 1400);
 	obs_data_set_default_bool(settings, "show_crop_overlay", true);
 	obs_data_set_default_bool(settings, "append_timestamp_trailer", true);
+	obs_data_set_default_bool(settings, "fx_enabled", false);
+	obs_data_set_default_double(settings, "fx_sharpen", 0.0);
+	obs_data_set_default_double(settings, "fx_brightness", 0.0);
+	obs_data_set_default_double(settings, "fx_contrast", 1.0);
+	obs_data_set_default_double(settings, "fx_saturation", 1.0);
+	obs_data_set_default_double(settings, "fx_gamma", 1.0);
 
 	// HUD / OCR stream (Axiom V1 OCR). Shares host, JPEG quality and payload size.
 	obs_data_set_default_bool(settings, "ocr_enabled", false);
@@ -118,6 +124,16 @@ obs_properties_t *udp_stream_get_properties(void *data)
 	obs_property_list_add_int(scale_list, "416x416", 416);
 	obs_property_list_add_int(scale_list, "512x512", 512);
 	obs_property_list_add_int(scale_list, "640x640", 640);
+
+	// Checkable group: its checkbox is the "fx_enabled" setting.
+	obs_properties_t *fx = obs_properties_create();
+	obs_properties_add_float_slider(fx, "fx_sharpen", "Sharpen", 0.0, 2.0, 0.05);
+	obs_properties_add_float_slider(fx, "fx_brightness", "Brightness", -0.5, 0.5, 0.01);
+	obs_properties_add_float_slider(fx, "fx_contrast", "Contrast", 0.5, 2.0, 0.01);
+	obs_properties_add_float_slider(fx, "fx_saturation", "Saturation", 0.0, 2.0, 0.01);
+	obs_properties_add_float_slider(fx, "fx_gamma", "Gamma", 0.5, 2.5, 0.01);
+	obs_properties_add_group(props, "fx_enabled", "Stream-only effects (preview is not changed)",
+				 OBS_GROUP_CHECKABLE, fx);
 
 	obs_properties_add_text(props, "ocr_header", "HUD / OCR stream (Axiom V1 OCR)", OBS_TEXT_INFO);
 	obs_properties_add_bool(props, "ocr_enabled", "Enable HUD / OCR stream");

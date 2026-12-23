@@ -158,6 +158,31 @@ static void test_mailbox_poke_and_stop()
 	EXPECT_TRUE(!mail.wait(&got, &poked));
 }
 
+static void test_effects_neutral_and_clamp()
+{
+	StreamEffects fx;
+	EXPECT_TRUE(!fx.active());
+	fx.enabled = true;
+	EXPECT_TRUE(!fx.active()); // neutral values: skip the pass
+	fx.sharpen = 0.5f;
+	EXPECT_TRUE(fx.active());
+	fx.enabled = false;
+	EXPECT_TRUE(!fx.active());
+
+	StreamEffects wild;
+	wild.sharpen = 9.0f;
+	wild.brightness = -9.0f;
+	wild.contrast = 0.0f;
+	wild.saturation = -1.0f;
+	wild.gamma = 0.0f;
+	wild = clamp_effects(wild);
+	EXPECT_EQ(wild.sharpen, 2.0f);
+	EXPECT_EQ(wild.brightness, -0.5f);
+	EXPECT_EQ(wild.contrast, 0.5f);
+	EXPECT_EQ(wild.saturation, 0.0f);
+	EXPECT_EQ(wild.gamma, 0.5f);
+}
+
 int main()
 {
 	test_capture_rect_full_frame();
@@ -170,6 +195,7 @@ int main()
 	test_trailer_roundtrip();
 	test_mailbox_latest_frame_wins();
 	test_mailbox_poke_and_stop();
+	test_effects_neutral_and_clamp();
 
 	if (g_failures) {
 		std::fprintf(stderr, "%d test(s) failed\n", g_failures);

@@ -108,6 +108,13 @@ struct udp_stream_filter {
 	int udp_payload_size{1400};
 	bool show_crop_overlay{true};
 	bool append_timestamp_trailer{true};
+	// Stream-only sharpen / colour correction.
+	StreamEffects fx;
+
+	// GPU objects for the effects pass, created on first use. Render thread only.
+	gs_texrender_t *fx_render{nullptr};
+	gs_effect_t *fx_effect{nullptr};
+	bool fx_failed{false};
 
 	// Guards conn and every settings field above. Never held across a blocking
 	// call (DNS, sendto): the render thread takes it every frame.
@@ -164,6 +171,13 @@ struct udp_stream_filter {
 // the encode thread calls it; others ask for it with f->mail.poke().
 void rebind_socket(udp_stream_filter *f);
 void send_jpeg_chunked(udp_stream_filter *f, const uint8_t *jpeg, unsigned long jpeg_size, uint32_t frame_id);
+
+// --- udp_stream_effects.cpp ---
+// Runs the effects pass over `input` into its own render target and returns
+// that, or null (leaving the input to be streamed as it is) if it cannot run.
+// Graphics context only.
+gs_texture_t *apply_stream_effects(udp_stream_filter *f, const StreamEffects &fx, gs_texture_t *input, uint32_t width,
+				   uint32_t height, int downscale_to);
 
 // --- udp_stream_capture.cpp ---
 void capture_and_queue_frame(udp_stream_filter *f, obs_source_t *target, uint32_t src_width, uint32_t src_height);

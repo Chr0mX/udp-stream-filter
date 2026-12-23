@@ -18,6 +18,7 @@ void capture_and_queue_frame(udp_stream_filter *f, obs_source_t *target, uint32_
 	bool crop_enabled;
 	int crop_width, crop_height, crop_anchor_x, crop_anchor_y;
 	int downscale_to;
+	StreamEffects effects;
 	{
 		std::lock_guard<std::mutex> net_lock(f->net_mtx);
 		crop_enabled = f->crop_enabled;
@@ -26,6 +27,7 @@ void capture_and_queue_frame(udp_stream_filter *f, obs_source_t *target, uint32_
 		crop_anchor_x = f->crop_anchor_x;
 		crop_anchor_y = f->crop_anchor_y;
 		downscale_to = f->downscale_to;
+		effects = f->fx;
 	}
 
 	CaptureRect capture_rect = compute_capture_rect((int)src_width, (int)src_height, crop_enabled, crop_width,
@@ -52,6 +54,14 @@ void capture_and_queue_frame(udp_stream_filter *f, obs_source_t *target, uint32_
 	gs_texture_t *tex = gs_texrender_get_texture(f->texrender);
 	if (!tex)
 		return;
+
+	// Only this copy, the one that gets streamed, is processed; what OBS
+	// shows is drawn separately from the source.
+	if (effects.active()) {
+		gs_texture_t *processed = apply_stream_effects(f, effects, tex, width, height, downscale_to);
+		if (processed)
+			tex = processed;
+	}
 
 	int write_idx = f->stage_write_idx;
 	int read_idx = 1 - write_idx;

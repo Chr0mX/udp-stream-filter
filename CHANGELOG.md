@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0
+### Added
+- Stream-only effects for the main UDP stream: sharpen, brightness, contrast,
+  saturation and gamma, run on the GPU. OBS preview and output are unchanged.
+
 ## 1.4.1
 ### Fixed
 - The OBS render thread no longer waits on the network. DNS lookup and socket

@@ -90,6 +90,10 @@ void udp_channel_free_gpu(udp_stream_filter *c)
 		gs_stagesurface_destroy(c->stagesurface[1]);
 	if (c->texrender)
 		gs_texrender_destroy(c->texrender);
+	if (c->fx_render)
+		gs_texrender_destroy(c->fx_render);
+	if (c->fx_effect)
+		gs_effect_destroy(c->fx_effect);
 }
 
 // Applies one channel's settings under its net_mtx; socket rules are the
@@ -146,6 +150,10 @@ void udp_channel_idle(udp_stream_filter *c)
 		if (c->stagesurface[i])
 			gs_stagesurface_destroy(c->stagesurface[i]);
 		c->stagesurface[i] = nullptr;
+	}
+	if (c->fx_render) {
+		gs_texrender_destroy(c->fx_render);
+		c->fx_render = nullptr;
 	}
 }
 
@@ -317,12 +325,7 @@ static void udp_stream_destroy(void *data)
 	obs_enter_graphics();
 	if (f->ocr)
 		udp_channel_free_gpu(f->ocr);
-	if (f->stagesurface[0])
-		gs_stagesurface_destroy(f->stagesurface[0]);
-	if (f->stagesurface[1])
-		gs_stagesurface_destroy(f->stagesurface[1]);
-	if (f->texrender)
-		gs_texrender_destroy(f->texrender);
+	udp_channel_free_gpu(f);
 	obs_leave_graphics();
 
 	delete f->ocr;
@@ -345,6 +348,15 @@ static void udp_stream_update(void *data, obs_data_t *settings)
 	int new_payload = (int)obs_data_get_int(settings, "udp_payload_size");
 	bool new_show_overlay = obs_data_get_bool(settings, "show_crop_overlay");
 	bool new_append_trailer = obs_data_get_bool(settings, "append_timestamp_trailer");
+
+	StreamEffects new_fx;
+	new_fx.enabled = obs_data_get_bool(settings, "fx_enabled");
+	new_fx.sharpen = (float)obs_data_get_double(settings, "fx_sharpen");
+	new_fx.brightness = (float)obs_data_get_double(settings, "fx_brightness");
+	new_fx.contrast = (float)obs_data_get_double(settings, "fx_contrast");
+	new_fx.saturation = (float)obs_data_get_double(settings, "fx_saturation");
+	new_fx.gamma = (float)obs_data_get_double(settings, "fx_gamma");
+	new_fx = clamp_effects(new_fx);
 
 	int preset_size = preset_crop_size(new_output_preset);
 
@@ -384,6 +396,7 @@ static void udp_stream_update(void *data, obs_data_t *settings)
 	f->udp_payload_size = (int)clamp_udp_payload(new_payload);
 	f->show_crop_overlay = new_show_overlay;
 	f->append_timestamp_trailer = new_append_trailer;
+	f->fx = new_fx;
 
 	// Always keep the typed host/port on the struct (for Apply + stats),
 	// but do NOT recreate the socket on every keystroke -- that was racing

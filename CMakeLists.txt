@@ -74,6 +74,7 @@ target_sources(
     src/udp_stream_capture.cpp
     src/udp_stream_net.cpp
     src/udp_stream_properties.cpp
+    src/udp_stream_effects.cpp
     src/weapon_hud_filter.cpp
     src/udp_stream_filter.h
     src/udp_stream_util.h

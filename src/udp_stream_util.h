@@ -148,6 +148,34 @@ inline bool parse_xudp_trailer(const uint8_t *data, size_t size, uint8_t *out_ve
 	return true;
 }
 
+// Sharpen / colour correction applied to the outgoing stream only. The default
+// values are neutral.
+struct StreamEffects {
+	bool enabled = false;
+	float sharpen = 0.0f;    // 0..2, unsharp-mask amount
+	float brightness = 0.0f; // -0.5..0.5, added
+	float contrast = 1.0f;   // 0.5..2, around mid grey
+	float saturation = 1.0f; // 0..2
+	float gamma = 1.0f;      // 0.5..2.5, above 1 lifts the mid tones
+
+	// False when the pass would change nothing, so it can be skipped.
+	bool active() const
+	{
+		return enabled && (sharpen != 0.0f || brightness != 0.0f || contrast != 1.0f || saturation != 1.0f ||
+				   gamma != 1.0f);
+	}
+};
+
+inline StreamEffects clamp_effects(StreamEffects fx)
+{
+	fx.sharpen = std::max(0.0f, std::min(2.0f, fx.sharpen));
+	fx.brightness = std::max(-0.5f, std::min(0.5f, fx.brightness));
+	fx.contrast = std::max(0.5f, std::min(2.0f, fx.contrast));
+	fx.saturation = std::max(0.0f, std::min(2.0f, fx.saturation));
+	fx.gamma = std::max(0.5f, std::min(2.5f, fx.gamma));
+	return fx;
+}
+
 // One captured frame: tightly packed BGRA plus the settings it was taken with.
 struct FrameSlot {
 	std::vector<uint8_t> pixels;

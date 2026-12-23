@@ -38,11 +38,10 @@ static int WSAGetLastError()
 }
 #endif
 
-#include <array>
 #include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -60,6 +59,24 @@ static int WSAGetLastError()
 // is append-only: an XUDP trailer may follow the JPEG EOI inside the chunked
 // payload (see udp_stream_util.h). Receivers that only imdecode the assembled
 // bytes keep working because JPEG parsers stop at EOI.
+
+// One resolved destination and its socket. Held by shared_ptr so the sender
+// can keep using it without a lock while another thread swaps or drops it; the
+// socket closes when the last user lets go.
+struct UdpSocket {
+	SOCKET sock{INVALID_SOCKET};
+	sockaddr_storage addr{};
+	socklen_t addr_len{0};
+
+	UdpSocket() = default;
+	UdpSocket(const UdpSocket &) = delete;
+	UdpSocket &operator=(const UdpSocket &) = delete;
+	~UdpSocket()
+	{
+		if (sock != INVALID_SOCKET)
+			closesocket(sock);
+	}
+};
 
 struct udp_stream_filter {
 	obs_source_t *source;
@@ -92,31 +109,31 @@ struct udp_stream_filter {
 	bool show_crop_overlay{true};
 	bool append_timestamp_trailer{true};
 
-	// Guards sock/addr and every settings field above.
+	// Guards conn and every settings field above. Never held across a blocking
+	// call (DNS, sendto): the render thread takes it every frame.
 	std::mutex net_mtx;
-	SOCKET sock;
-	sockaddr_storage addr;
-	socklen_t addr_len;
+	std::shared_ptr<UdpSocket> conn;
 	std::string last_socket_error;
-	// Last IP/port that setup_socket_locked() actually applied -- typing in
+	// Last IP/port that rebind_socket() actually applied -- typing in
 	// the Target Host field updates target_ip every keystroke but does not
 	// recreate the socket until Apply (or until streaming is toggled on).
 	std::string applied_ip;
 	int applied_port;
 
 	std::chrono::steady_clock::time_point last_send;
-	int frames_sent;
+	uint32_t frames_sent;
 	bool first_sent;
 
+	// Set while the stream is off, to free the staging surfaces after a while.
+	// Render thread only.
+	bool idle{false};
+	std::chrono::steady_clock::time_point idle_since;
+
 	std::thread enc_thread;
-	std::atomic<bool> enc_running{false};
-	std::mutex enc_mtx;
-	std::condition_variable enc_cv;
-	// Two-deep latest-biased queue: capture can leave one frame waiting
-	// while encode works on another. When both slots are full the oldest
-	// waiting frame is dropped.
-	std::array<cv::Mat, 2> pending_q;
-	int pending_count{0};
+	// Render -> encode handoff (latest frame wins); also wakes the worker to
+	// rebind the socket.
+	FrameMailbox mail;
+	std::mutex enc_mtx; // guards the counters below
 	uint64_t frames_dropped{0};
 
 	std::atomic<double> measured_fps{0.0};
@@ -143,7 +160,9 @@ struct udp_stream_filter {
 };
 
 // --- udp_stream_net.cpp ---
-bool setup_socket_locked(udp_stream_filter *f);
+// Resolves the current target and swaps in a new socket. Blocks on DNS, so only
+// the encode thread calls it; others ask for it with f->mail.poke().
+void rebind_socket(udp_stream_filter *f);
 void send_jpeg_chunked(udp_stream_filter *f, const uint8_t *jpeg, unsigned long jpeg_size, uint32_t frame_id);
 
 // --- udp_stream_capture.cpp ---
@@ -164,6 +183,8 @@ void udp_channel_free_gpu(udp_stream_filter *c);
 void udp_channel_apply(udp_stream_filter *c, bool enabled, const std::string &ip, int port, int fps, int quality,
 		       int payload, const HudCropSpec &crop);
 void udp_channel_tick(udp_stream_filter *c, obs_source_t *target, uint32_t width, uint32_t height);
+// Render thread, stream off: forgets staged frames and frees the surfaces after 5 s.
+void udp_channel_idle(udp_stream_filter *c);
 // Re-resolves/rebinds a channel's socket to its current target (Apply button).
 void udp_channel_apply_net(udp_stream_filter *c);
 // Reads the ocr_* settings and applies them to the OCR channel.

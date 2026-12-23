@@ -8,6 +8,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <vector>
+#include <mutex>
+#include <condition_variable>
 
 static const size_t UDP_HEADER_SIZE = 14;
 
@@ -144,3 +147,101 @@ inline bool parse_xudp_trailer(const uint8_t *data, size_t size, uint8_t *out_ve
 	}
 	return true;
 }
+
+// One captured frame: tightly packed BGRA plus the settings it was taken with.
+struct FrameSlot {
+	std::vector<uint8_t> pixels;
+	uint32_t width = 0;
+	uint32_t height = 0;
+	int downscale_to = 0;
+};
+
+// Latest-frame-wins handoff from one producer (the render thread) to one
+// consumer (the encode thread). Three slots, so the producer always has one
+// that is neither waiting nor being read; the mutex only guards the indices,
+// never a pixel copy. Slot buffers are reused, so a steady stream does not
+// allocate.
+class FrameMailbox {
+public:
+	// Producer: the slot to fill. Follow with publish().
+	FrameSlot *begin_write()
+	{
+		std::lock_guard<std::mutex> lock(mtx_);
+		for (int i = 0; i < 3; i++) {
+			if (i != ready_ && i != reading_) {
+				writing_ = i;
+				break;
+			}
+		}
+		return &slots_[writing_];
+	}
+
+	// Producer: hand over the filled slot. Returns true if it replaced a
+	// frame the consumer had not picked up yet (that frame is dropped).
+	bool publish()
+	{
+		bool replaced;
+		{
+			std::lock_guard<std::mutex> lock(mtx_);
+			replaced = ready_ != -1;
+			ready_ = writing_;
+		}
+		cv_.notify_one();
+		return replaced;
+	}
+
+	// Any thread: wake the consumer for non-frame work.
+	void poke()
+	{
+		{
+			std::lock_guard<std::mutex> lock(mtx_);
+			poked_ = true;
+		}
+		cv_.notify_one();
+	}
+
+	void stop()
+	{
+		{
+			std::lock_guard<std::mutex> lock(mtx_);
+			stopped_ = true;
+		}
+		cv_.notify_all();
+	}
+
+	// Consumer: blocks until there is a frame, a poke, or stop(). Returns
+	// false once stopped. *frame is null if there is only a poke; otherwise
+	// it stays valid until release().
+	bool wait(FrameSlot **frame, bool *poked)
+	{
+		std::unique_lock<std::mutex> lock(mtx_);
+		cv_.wait(lock, [this] { return ready_ != -1 || poked_ || stopped_; });
+		if (stopped_)
+			return false;
+		*poked = poked_;
+		poked_ = false;
+		*frame = nullptr;
+		if (ready_ != -1) {
+			reading_ = ready_;
+			ready_ = -1;
+			*frame = &slots_[reading_];
+		}
+		return true;
+	}
+
+	void release()
+	{
+		std::lock_guard<std::mutex> lock(mtx_);
+		reading_ = -1;
+	}
+
+private:
+	std::mutex mtx_;
+	std::condition_variable cv_;
+	FrameSlot slots_[3];
+	int ready_ = -1;
+	int reading_ = -1;
+	int writing_ = 0;
+	bool poked_ = false;
+	bool stopped_ = false;
+};

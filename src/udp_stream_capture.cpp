@@ -7,7 +7,7 @@
 
 #include <algorithm>
 #include <chrono>
-#include <utility>
+#include <cstring>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -33,6 +33,7 @@ void capture_and_queue_frame(udp_stream_filter *f, obs_source_t *target, uint32_
 	uint32_t width = (uint32_t)capture_rect.width;
 	uint32_t height = (uint32_t)capture_rect.height;
 
+	f->idle = false;
 	gs_texrender_reset(f->texrender);
 
 	if (!gs_texrender_begin(f->texrender, width, height))
@@ -71,31 +72,23 @@ void capture_and_queue_frame(udp_stream_filter *f, obs_source_t *target, uint32_
 		uint8_t *mapped_data = nullptr;
 		uint32_t linesize = 0;
 		if (gs_stagesurface_map(f->stagesurface[read_idx], &mapped_data, &linesize)) {
-			cv::Mat bgra((int)height, (int)width, CV_8UC4, mapped_data, linesize);
-			cv::Mat bgr;
-			cv::cvtColor(bgra, bgr, cv::COLOR_BGRA2BGR);
+			// Only copy here: colour conversion, resize and encode all
+			// happen on the worker, so the render thread stays short.
+			FrameSlot *slot = f->mail.begin_write();
+			const size_t row = (size_t)width * 4;
+			slot->pixels.resize(row * height);
+			for (uint32_t y = 0; y < height; y++)
+				memcpy(slot->pixels.data() + y * row, mapped_data + (size_t)y * linesize, row);
+			slot->width = width;
+			slot->height = height;
+			slot->downscale_to = downscale_to;
 
 			gs_stagesurface_unmap(f->stagesurface[read_idx]);
 
-			if (downscale_to > 0 && (bgr.cols != downscale_to || bgr.rows != downscale_to)) {
-				cv::Mat scaled;
-				cv::resize(bgr, scaled, cv::Size(downscale_to, downscale_to), 0, 0, cv::INTER_AREA);
-				bgr = std::move(scaled);
-			}
-
-			{
+			if (f->mail.publish()) {
 				std::lock_guard<std::mutex> lock(f->enc_mtx);
-				if (f->pending_count == 2) {
-					// Drop the oldest waiting frame; keep the one
-					// already mid-queue and the brand-new frame.
-					f->pending_q[0] = std::move(f->pending_q[1]);
-					f->pending_count = 1;
-					f->frames_dropped++;
-				}
-				f->pending_q[f->pending_count] = std::move(bgr);
-				f->pending_count++;
+				f->frames_dropped++;
 			}
-			f->enc_cv.notify_one();
 		}
 	}
 
@@ -112,52 +105,56 @@ void encode_thread_func(udp_stream_filter *f)
 
 	f->last_status_log = std::chrono::steady_clock::now();
 
-	while (f->enc_running) {
-		cv::Mat frame;
-		uint32_t frame_id;
+	// Reused across frames so a steady stream does not allocate here.
+	cv::Mat bgr;
+	cv::Mat scaled;
+	std::vector<uchar> jpeg_buf;
+	// Fast baseline path: no progressive scans, no Huffman optimize pass.
+	// OpenCV/vcpkg JPEG on Windows is typically libjpeg-turbo already.
+	std::vector<int> encode_params = {
+		cv::IMWRITE_JPEG_QUALITY, 80, cv::IMWRITE_JPEG_OPTIMIZE, 0, cv::IMWRITE_JPEG_PROGRESSIVE, 0,
+	};
 
-		{
-			std::unique_lock<std::mutex> lock(f->enc_mtx);
-			f->enc_cv.wait(lock, [f] { return f->pending_count > 0 || !f->enc_running; });
-
-			if (!f->enc_running)
-				break;
-
-			frame = std::move(f->pending_q[0]);
-			if (f->pending_count == 2)
-				f->pending_q[0] = std::move(f->pending_q[1]);
-			f->pending_count--;
-			frame_id = (uint32_t)f->frames_sent;
-		}
-
-		if (frame.empty())
+	FrameSlot *slot = nullptr;
+	bool rebind = false;
+	while (f->mail.wait(&slot, &rebind)) {
+		if (rebind)
+			rebind_socket(f);
+		if (!slot)
 			continue;
 
-		// Skip the (comparatively expensive) JPEG encode when there is
-		// no usable socket -- e.g. bad host, streaming toggled off
-		// mid-flight, or Apply not yet clicked after a host change.
+		// Skip the (comparatively expensive) conversion and encode when
+		// there is no usable socket -- e.g. bad host, or streaming
+		// toggled off mid-flight.
 		bool sock_ok;
 		int quality;
 		bool append_trailer;
 		{
 			std::lock_guard<std::mutex> net_lock(f->net_mtx);
-			sock_ok = f->sock != INVALID_SOCKET && f->udp_enabled;
+			sock_ok = f->conn && f->udp_enabled;
 			quality = f->jpeg_quality;
 			append_trailer = f->append_timestamp_trailer;
 		}
-		if (!sock_ok)
+		if (!sock_ok) {
+			f->mail.release();
 			continue;
+		}
 
-		std::vector<uchar> jpeg_buf;
-		// Prefer the fast baseline path: no progressive scans, no
-		// Huffman optimize pass. OpenCV/vcpkg JPEG on Windows is
-		// typically libjpeg-turbo already.
-		std::vector<int> encode_params = {
-			cv::IMWRITE_JPEG_QUALITY,     quality, cv::IMWRITE_JPEG_OPTIMIZE, 0,
-			cv::IMWRITE_JPEG_PROGRESSIVE, 0,
-		};
+		const cv::Mat bgra((int)slot->height, (int)slot->width, CV_8UC4, slot->pixels.data());
+		cv::cvtColor(bgra, bgr, cv::COLOR_BGRA2BGR);
+		const int size = slot->downscale_to;
+		f->mail.release(); // bgr owns a copy now
 
-		if (!cv::imencode(".jpg", frame, jpeg_buf, encode_params) || jpeg_buf.empty()) {
+		const cv::Mat *frame = &bgr;
+		if (size > 0 && (bgr.cols != size || bgr.rows != size)) {
+			cv::resize(bgr, scaled, cv::Size(size, size), 0, 0, cv::INTER_AREA);
+			frame = &scaled;
+		}
+
+		const uint32_t frame_id = f->frames_sent;
+		encode_params[1] = quality;
+
+		if (!cv::imencode(".jpg", *frame, jpeg_buf, encode_params) || jpeg_buf.empty()) {
 			blog(LOG_WARNING, "[xudp] JPEG compression failed");
 			continue;
 		}

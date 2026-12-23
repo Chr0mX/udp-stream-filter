@@ -118,6 +118,46 @@ static void test_trailer_roundtrip()
 	EXPECT_TRUE(buf[0] == 0xff && buf[1] == 0xd9);
 }
 
+static void test_mailbox_latest_frame_wins()
+{
+	FrameMailbox mail;
+	FrameSlot *a = mail.begin_write();
+	a->width = 1;
+	EXPECT_TRUE(!mail.publish()); // nothing was waiting
+	FrameSlot *b = mail.begin_write();
+	EXPECT_TRUE(b != a); // never overwrite the waiting frame in place
+	b->width = 2;
+	EXPECT_TRUE(mail.publish()); // replaced frame 1
+
+	FrameSlot *got = nullptr;
+	bool poked = true;
+	EXPECT_TRUE(mail.wait(&got, &poked));
+	EXPECT_TRUE(got != nullptr && got->width == 2);
+	EXPECT_TRUE(!poked);
+
+	// While the consumer holds a slot, the producer never gets it back.
+	for (int i = 0; i < 6; i++) {
+		FrameSlot *w = mail.begin_write();
+		EXPECT_TRUE(w != got);
+		mail.publish();
+	}
+	mail.release();
+}
+
+static void test_mailbox_poke_and_stop()
+{
+	FrameMailbox mail;
+	mail.poke();
+	mail.poke(); // coalesces
+	FrameSlot *got = nullptr;
+	bool poked = false;
+	EXPECT_TRUE(mail.wait(&got, &poked));
+	EXPECT_TRUE(got == nullptr && poked);
+
+	mail.stop();
+	EXPECT_TRUE(!mail.wait(&got, &poked));
+}
+
 int main()
 {
 	test_capture_rect_full_frame();
@@ -128,6 +168,8 @@ int main()
 	test_clamp_payload();
 	test_pack_header_big_endian();
 	test_trailer_roundtrip();
+	test_mailbox_latest_frame_wins();
+	test_mailbox_poke_and_stop();
 
 	if (g_failures) {
 		std::fprintf(stderr, "%d test(s) failed\n", g_failures);

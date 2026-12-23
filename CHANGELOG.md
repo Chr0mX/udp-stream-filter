@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.4.1
+### Fixed
+- The OBS render thread no longer waits on the network. DNS lookup and socket
+  setup moved to the encode thread, and frames are sent without holding a lock.
+- HUD / OCR port changes take effect at once (no Apply needed).
+- A frame captured before streaming was switched off is no longer sent when it is
+  switched back on.
+
+### Changed
+- The render thread only copies the captured pixels. Colour conversion, resize
+  and JPEG encode run on the encode thread.
+- One-slot "latest frame wins" handoff with reused buffers, so a steady stream
+  no longer allocates per frame on either thread.
+- GPU staging surfaces are freed after 5 seconds with streaming off.
+- Apply Target Address now resolves in the background; use Refresh Stream Stats
+  to see the result.
+
 ## 1.4.0
 ### Changed
 - **ColourHUD is merged into Colour, as one filter.** One plugin (`Colour`, one

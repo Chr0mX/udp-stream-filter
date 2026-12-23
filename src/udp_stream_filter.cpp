@@ -59,35 +59,27 @@ void udp_channel_init(udp_stream_filter *c, obs_source_t *source, const char *lo
 	c->stage_height[0] = c->stage_height[1] = 0;
 	c->stage_valid[0] = c->stage_valid[1] = false;
 	c->stage_write_idx = 0;
-	c->sock = INVALID_SOCKET;
-	c->addr_len = 0;
 	c->applied_port = 0;
 	c->frames_sent = 0;
 	c->first_sent = false;
 	c->last_send = std::chrono::steady_clock::now();
 	c->fps_window_start = std::chrono::steady_clock::now();
 	c->last_status_log = std::chrono::steady_clock::now();
-	c->pending_count = 0;
 	c->udp_payload_size = 1400;
 	c->downscale_to = 0;
 	c->show_crop_overlay = false;
 	c->append_timestamp_trailer = true;
 	c->crop_enabled = true;
 
-	c->enc_running = true;
 	c->enc_thread = std::thread(encode_thread_func, c);
 }
 
 void udp_channel_stop(udp_stream_filter *c)
 {
-	c->enc_running = false;
-	c->enc_cv.notify_all();
+	c->mail.stop();
 	if (c->enc_thread.joinable())
 		c->enc_thread.join();
-	if (c->sock != INVALID_SOCKET) {
-		closesocket(c->sock);
-		c->sock = INVALID_SOCKET;
-	}
+	c->conn.reset();
 }
 
 void udp_channel_free_gpu(udp_stream_filter *c)
@@ -121,22 +113,39 @@ void udp_channel_apply(udp_stream_filter *c, bool enabled, const std::string &ip
 	c->target_port = port;
 
 	if (c->udp_enabled) {
-		if (!was_enabled || c->sock == INVALID_SOCKET)
-			setup_socket_locked(c);
-	} else if (c->sock != INVALID_SOCKET) {
-		closesocket(c->sock);
-		c->sock = INVALID_SOCKET;
+		// A new port rebinds at once; a new host waits for Apply.
+		if (!was_enabled || !c->conn || port != c->applied_port)
+			c->mail.poke();
+	} else {
+		c->conn.reset();
 	}
 }
 
 void udp_channel_apply_net(udp_stream_filter *c)
 {
-	std::lock_guard<std::mutex> lock(c->net_mtx);
-	if (c->udp_enabled) {
-		setup_socket_locked(c);
-	} else if (setup_socket_locked(c) && c->sock != INVALID_SOCKET) {
-		closesocket(c->sock);
-		c->sock = INVALID_SOCKET;
+	c->mail.poke();
+}
+
+void udp_channel_idle(udp_stream_filter *c)
+{
+	// A frame staged before the pause must not be sent after it.
+	c->stage_valid[0] = c->stage_valid[1] = false;
+	if (!c->stagesurface[0] && !c->stagesurface[1])
+		return;
+
+	const auto now = std::chrono::steady_clock::now();
+	if (!c->idle) {
+		c->idle = true;
+		c->idle_since = now;
+		return;
+	}
+	if (now - c->idle_since < std::chrono::seconds(5))
+		return;
+
+	for (int i = 0; i < 2; i++) {
+		if (c->stagesurface[i])
+			gs_stagesurface_destroy(c->stagesurface[i]);
+		c->stagesurface[i] = nullptr;
 	}
 }
 
@@ -151,8 +160,10 @@ void udp_channel_tick(udp_stream_filter *c, obs_source_t *target, uint32_t width
 		enabled = c->udp_enabled;
 		max_fps = c->max_fps;
 	}
-	if (!enabled)
+	if (!enabled) {
+		udp_channel_idle(c);
 		return;
+	}
 
 	if (max_fps > 0) {
 		auto now = std::chrono::steady_clock::now();
@@ -242,6 +253,9 @@ static void udp_stream_video_render(void *data, gs_effect_t *effect)
 			capture_and_queue_frame(f, target, width, height);
 	}
 
+	if (!udp_enabled)
+		udp_channel_idle(f);
+
 	// HUD / OCR stream: its own crop, port and FPS gate, same source frame.
 	if (target && f->ocr && width > 0 && height > 0)
 		udp_channel_tick(f->ocr, target, width, height);
@@ -271,21 +285,17 @@ static void *udp_stream_create(obs_data_t *settings, obs_source_t *source)
 	f->stage_height[0] = f->stage_height[1] = 0;
 	f->stage_valid[0] = f->stage_valid[1] = false;
 	f->stage_write_idx = 0;
-	f->sock = INVALID_SOCKET;
-	f->addr_len = 0;
 	f->applied_port = 0;
 	f->frames_sent = 0;
 	f->first_sent = false;
 	f->last_send = std::chrono::steady_clock::now();
 	f->fps_window_start = std::chrono::steady_clock::now();
 	f->last_status_log = std::chrono::steady_clock::now();
-	f->pending_count = 0;
 	f->udp_payload_size = 1400;
 	f->downscale_to = 0;
 	f->show_crop_overlay = true;
 	f->append_timestamp_trailer = true;
 
-	f->enc_running = true;
 	f->enc_thread = std::thread(encode_thread_func, f);
 
 	f->ocr = new udp_stream_filter();
@@ -300,14 +310,7 @@ static void udp_stream_destroy(void *data)
 {
 	udp_stream_filter *f = (udp_stream_filter *)data;
 
-	f->enc_running = false;
-	f->enc_cv.notify_all();
-	if (f->enc_thread.joinable())
-		f->enc_thread.join();
-
-	if (f->sock != INVALID_SOCKET)
-		closesocket(f->sock);
-
+	udp_channel_stop(f);
 	if (f->ocr)
 		udp_channel_stop(f->ocr);
 
@@ -391,11 +394,10 @@ static void udp_stream_update(void *data, obs_data_t *settings)
 	if (f->udp_enabled) {
 		// Create/rebuild only when streaming is turned on (or was on
 		// but never successfully bound). Host edits require Apply.
-		if (!was_enabled || f->sock == INVALID_SOCKET)
-			setup_socket_locked(f);
-	} else if (f->sock != INVALID_SOCKET) {
-		closesocket(f->sock);
-		f->sock = INVALID_SOCKET;
+		if (!was_enabled || !f->conn)
+			f->mail.poke();
+	} else {
+		f->conn.reset();
 	}
 }
 
